@@ -185,6 +185,105 @@ def plot_training(logs: dict, out: Path) -> None:
     plt.close(fig)
 
 
+def score(run: dict, direct: bool) -> float:
+    """Mean paired accuracy over every evaluated condition with at least one demonstration."""
+    vals = [r["paired_acc"] for r in run["results"].values() if r["cond"]["direct"] == direct and r["cond"]["D"] >= 1]
+    return float(np.mean(vals))
+
+
+def by_seed(finals: dict, arch: str) -> dict[int, dict]:
+    return {run["seed"]: run for run in finals[arch]}
+
+
+def gaps(finals: dict, base: str = "GGGG") -> dict[str, dict[str, list[float]]]:
+    """Per-seed differences (hybrid minus pure GDN, same seed = same training data), learned vs stated command."""
+    base_runs = by_seed(finals, base)
+    out = {}
+    for arch in ordered(finals):
+        if arch in (base, "AAAA"):
+            continue
+        runs = by_seed(finals, arch)
+        seeds = sorted(set(runs) & set(base_runs))
+        out[arch] = {
+            mode: [score(runs[s], direct) - score(base_runs[s], direct) for s in seeds]
+            for mode, direct in (("learned", False), ("stated", True))
+        }
+    return out
+
+
+MODE_STYLE = {"learned": (TEXT, "o", "full"), "stated": (MUTED, "s", "none")}
+
+
+def plot_placement(finals: dict, out: Path) -> None:
+    archs = [a for a in ("GGGG", "AGGG", "GAGG", "GGAG", "GGGA") if a in finals]
+    labels = {"GGGG": "none\n(pure GDN)", "AGGG": "layer 0", "GAGG": "layer 1", "GGAG": "layer 2", "GGGA": "layer 3"}
+    fig, ax = plt.subplots(figsize=(7, 3.8))
+    setup_axes(ax)
+    for offset, (mode, direct) in zip((-0.08, 0.08), (("learned", False), ("stated", True)), strict=True):
+        color, marker, fill = MODE_STYLE[mode]
+        stats = [mean_ci([score(r, direct) for r in finals[a]]) for a in archs]
+        ax.errorbar(
+            np.arange(len(archs)) + offset, [s[0] for s in stats], yerr=[s[1] for s in stats], fmt=marker,
+            color=color, markerfacecolor=color if fill == "full" else "white", markersize=8, capsize=3, linewidth=2,
+            label="command learned from examples" if mode == "learned" else "command stated directly (control)",
+        )  # fmt: skip
+    ax.set_xticks(range(len(archs)), [labels[a] for a in archs])
+    ax.set_xlabel("position of the single attention layer", color=TEXT)
+    ax.set_ylabel("paired accuracy\n(mean over conditions, D ≥ 1)", color=TEXT)
+    ax.set_title("Does attention placement matter?", color=TEXT, fontsize=12)
+    ax.legend(loc="lower right", frameon=False, fontsize=9)
+    fig.tight_layout()
+    fig.savefig(out, dpi=160, facecolor="white")
+    plt.close(fig)
+
+
+def plot_gaps(finals: dict, out: Path) -> None:
+    g = gaps(finals)
+    if not g:
+        return
+    archs = list(g)
+    fig, ax = plt.subplots(figsize=(7, 3.8))
+    setup_axes(ax)
+    ax.axhline(0, color=MUTED, linewidth=1)
+    for offset, mode in zip((-0.08, 0.08), ("learned", "stated"), strict=True):
+        color, marker, fill = MODE_STYLE[mode]
+        stats = [mean_ci(g[a][mode]) for a in archs]
+        ax.errorbar(
+            np.arange(len(archs)) + offset, [s[0] for s in stats], yerr=[s[1] for s in stats], fmt=marker,
+            color=color, markerfacecolor=color if fill == "full" else "white", markersize=8, capsize=3, linewidth=2,
+            label="command learned from examples" if mode == "learned" else "command stated directly (control)",
+        )  # fmt: skip
+    ax.set_xticks(range(len(archs)), [style(a)[2] for a in archs])
+    ax.set_ylabel("hybrid − pure GDN\n(paired accuracy, same seed)", color=TEXT)
+    ax.set_title("Does one attention layer help?", color=TEXT, fontsize=12)
+    ax.legend(loc="best", frameon=False, fontsize=9)
+    fig.tight_layout()
+    fig.savefig(out, dpi=160, facecolor="white")
+    plt.close(fig)
+
+
+def key_questions_text(finals: dict) -> str:
+    lines = ["", "## Key questions", ""]
+    lines.append("Scores are mean paired accuracy over all evaluated conditions with at least one demonstration.")
+    lines.append("Differences are per seed (same seed = same training data), mean ± 95% CI over seeds.")
+    lines.append("")
+    lines.append("| model | learned | stated (control) | learned − pure GDN | stated − pure GDN |")
+    lines.append("|---|---|---|---|---|")
+    g = gaps(finals)
+    for arch in ordered(finals):
+        learned = mean_ci([score(r, False) for r in finals[arch]])
+        stated = mean_ci([score(r, True) for r in finals[arch]])
+        if arch in g:
+            dl, ds = mean_ci(g[arch]["learned"]), mean_ci(g[arch]["stated"])
+            diff = f"{dl[0]:+.3f} ± {dl[1]:.3f} | {ds[0]:+.3f} ± {ds[1]:.3f}"
+        else:
+            diff = "- | -"
+        lines.append(
+            f"| {style(arch)[2]} | {learned[0]:.3f} ± {learned[1]:.3f} | {stated[0]:.3f} ± {stated[1]:.3f} | {diff} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
 def write_table(finals: dict, logs: dict, out: Path) -> None:
     lines = ["# Results", ""]
     if finals:
@@ -224,7 +323,13 @@ def main() -> None:
         for axis in axes:
             for direct in (False, True):
                 plot_sweep(finals, axis, direct, out / f"{'control' if direct else 'paired'}_vs_{axis}.png")
+        if "GGGG" in finals:
+            plot_placement(finals, out / "placement.png")
+            plot_gaps(finals, out / "hybrid_minus_gdn.png")
     write_table(finals, logs, out / "results.md")
+    if finals and "GGGG" in finals:
+        with (out / "results.md").open("a") as f:
+            f.write(key_questions_text(finals))
     if args.copy_logs:
         for run_dir in sorted(p.parent for p in args.runs_dir.glob("*/log.jsonl")):
             dest = out / "runs" / run_dir.name
