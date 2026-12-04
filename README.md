@@ -39,7 +39,7 @@ Evaluation prompts depend only on the condition, so all runs are scored on the s
 `--layers` takes one character per layer: `G` = Gated DeltaNet ([Flash Linear Attention](https://github.com/fla-org/flash-linear-attention)), `A` = causal attention with RoPE.
 `GGGG` is the pure recurrent model, `GGAG` has one attention layer at depth 2, and `AAAA` is a pure-attention reference.
 Every layer uses the same pre-norm block and MLP.
-The attention mixer has an output gate like the GDN mixer, so their parameter counts match within about 1%.
+The attention mixer has an output gate like the GDN mixer, so their parameter counts match within about 3% (the GDN mixer's short convolutions and decay/step-size projections are the difference).
 
 ## Running
 

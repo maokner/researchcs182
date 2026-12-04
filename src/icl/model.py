@@ -5,7 +5,7 @@ For example ``GGGG`` is the pure recurrent model and ``GGAG`` puts one attention
 Every layer has the same pre-norm block structure and the same MLP, so models differ only in their mixers.
 
 The attention mixer has an output gate, like the Gated DeltaNet mixer.
-That makes the two mixers' parameter counts nearly equal (5 * d * inner each).
+That makes the two mixers' parameter counts nearly equal (5 * d * inner each, plus about 2.5% extra in GDN).
 """
 
 from __future__ import annotations
