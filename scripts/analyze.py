@@ -98,10 +98,10 @@ def setup_axes(ax: plt.Axes) -> None:
     ax.tick_params(colors=MUTED, labelcolor=TEXT)
 
 
-def figure_legend(fig, ax, rows_rect_bottom: float) -> None:
+def figure_legend(fig, ax, rows_rect_bottom: float, ncol: int = 6) -> None:
     handles, labels = ax.get_legend_handles_labels()
-    fig.legend(handles, labels, loc="lower center", ncol=min(6, len(labels)), frameon=False, fontsize=9)
-    fig.tight_layout(rect=(0, rows_rect_bottom, 1, 0.95))
+    fig.legend(handles, labels, loc="lower center", ncol=min(ncol, len(labels)), frameon=False, fontsize=9)
+    fig.tight_layout(rect=(0, rows_rect_bottom, 1, 0.93))
 
 
 def sweep_groups(finals: dict, axis: str, direct: bool) -> list[tuple[dict, list[int]]]:
@@ -129,7 +129,8 @@ def plot_sweep(finals: dict, axis: str, direct: bool, out: Path) -> bool:
     if not groups:
         return False
     groups = groups[:4]
-    fig, axes = plt.subplots(1, len(groups), figsize=(3.8 * len(groups) + 0.6, 3.8), sharey=True, squeeze=False)
+    width = max(7.5, 3.8 * len(groups) + 0.6)
+    fig, axes = plt.subplots(1, len(groups), figsize=(width, 4.4), sharey=True, squeeze=False)
     for ax, (fixed, values) in zip(axes[0], groups, strict=True):
         setup_axes(ax)
         for arch in ordered(finals):
@@ -145,8 +146,9 @@ def plot_sweep(finals: dict, axis: str, direct: bool, out: Path) -> bool:
         ax.set_ylim(-0.02, 1.02)
     axes[0][0].set_ylabel("paired accuracy", color=TEXT)
     kind = "control: command stated directly" if direct else "command learned from examples"
-    fig.suptitle(f"Paired accuracy vs {AXIS_LABEL.get(axis, axis)} ({kind})", color=TEXT, fontsize=12)
-    figure_legend(fig, axes[0][0], 0.1)
+    fig.suptitle(f"Paired accuracy vs {AXIS_LABEL.get(axis, axis)}\n{kind}", color=TEXT, fontsize=12)
+    ncol = 3 if width < 10 else 6
+    figure_legend(fig, axes[0][0], 0.16 if ncol == 3 else 0.1, ncol=ncol)
     fig.savefig(out, dpi=160, facecolor="white")
     plt.close(fig)
     return True
