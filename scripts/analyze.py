@@ -23,6 +23,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
+from icl.stats import mean_ci  # noqa: E402
+
 # Fixed categorical order (validated palette); color follows the architecture, never its rank.
 ARCH_STYLE = {
     "GGGG": ("#257de0", "o", "pure GDN"),
@@ -40,19 +42,9 @@ AXIS_LABEL = {
     "S": "body statements per program",
 }
 
-# 97.5% quantile of Student's t for small df; beyond 10 the normal value is close enough.
-T975 = {1: 12.71, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365, 8: 2.306, 9: 2.262, 10: 2.228}
-
 
 def style(arch: str) -> tuple[str, str, str]:
     return ARCH_STYLE.get(arch, ("#6b6b6b", "x", arch))
-
-
-def mean_ci(values) -> tuple[float, float]:
-    v = np.asarray(values, dtype=float)
-    if len(v) < 2:
-        return float(v.mean()), 0.0
-    return float(v.mean()), float(T975.get(len(v) - 1, 1.96) * v.std(ddof=1) / np.sqrt(len(v)))
 
 
 def ordered(archs) -> list[str]:

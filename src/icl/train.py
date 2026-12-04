@@ -8,6 +8,8 @@ Outputs in ``<out-dir>/<run-name>/``:
     config.json       full configuration and parameter counts
     log.jsonl         training and validation metrics over time
     model.pt          weights, refreshed at every evaluation and at the end
+    checkpoints/      weights every ``--save-every`` steps (``step_XXXXX.pt``), for analysis over training
+    resume.pt         model, optimizer and step at the last evaluation; ``--resume 1`` continues from it
     final_eval.json   paired accuracy for every evaluation condition (written last; marks the run as done)
     final_eval.npz    per-prompt correctness, for prompt-level comparisons between runs
 """
@@ -70,6 +72,8 @@ class TrainConfig:
     quick_eval_pairs: int = 512
     final_eval_pairs: int = 2000
     # runtime
+    save_every: int = 0  # also keep the weights every this many steps (0 = only the latest model.pt)
+    resume: int = 0  # 1 = continue from resume.pt if it exists (training is deterministic given the step)
     num_workers: int = 1
     cpu_threads: int = 1  # torch CPU threads; containers often report far more CPUs than their quota allows
     data_file: str = ""  # pre-generated training stream from ``python -m icl.pregen``; empty = generate on the fly
@@ -141,8 +145,9 @@ def stream_settings(cfg: TrainConfig) -> dict:
 class StepBatches(Dataset):
     """Batch ``i`` is a pure function of (seed, i), so every architecture sees identical training data."""
 
-    def __init__(self, task, cfg: TrainConfig) -> None:
+    def __init__(self, task, cfg: TrainConfig, start: int = 0) -> None:
         self.task, self.batch_size, self.seed, self.steps = task, cfg.batch_size, cfg.seed, cfg.steps
+        self.start = start
         self.data_file = cfg.data_file
         self._stream = None
         if self.data_file:
@@ -151,9 +156,10 @@ class StepBatches(Dataset):
                 raise ValueError(f"{self.data_file} was generated with different settings: {meta}")
 
     def __len__(self) -> int:
-        return self.steps
+        return self.steps - self.start
 
-    def __getitem__(self, step: int) -> tuple[torch.Tensor, torch.Tensor]:
+    def __getitem__(self, index: int) -> tuple[torch.Tensor, torch.Tensor]:
+        step = self.start + index
         if self.data_file:
             if self._stream is None:
                 self._stream = np.load(self.data_file, mmap_mode="r")
@@ -219,6 +225,26 @@ class Validator:
         return out
 
 
+def _resume_key(cfg: TrainConfig) -> dict:
+    """Settings that must match for a resumed run to continue the same training run."""
+    skip = {"resume", "num_workers", "cpu_threads", "device", "out_dir", "run_name", "data_file", "save_every"}
+    return {k: v for k, v in dataclasses.asdict(cfg).items() if k not in skip}
+
+
+def _atomic_save(obj: dict, path: Path) -> None:
+    tmp = path.with_suffix(".tmp")
+    torch.save(obj, tmp)
+    tmp.replace(path)
+
+
+def _truncate_log(path: Path, step: int) -> None:
+    """Drop log records after ``step`` (written after the last resume point)."""
+    if not path.exists():
+        return
+    keep = [line for line in path.read_text().splitlines() if line and json.loads(line)["step"] <= step]
+    path.write_text("".join(line + "\n" for line in keep))
+
+
 def main(argv: list[str] | None = None) -> None:
     cfg = parse_args(argv)
     device = resolve_device(cfg.device)
@@ -228,18 +254,36 @@ def main(argv: list[str] | None = None) -> None:
 
     run_dir = Path(cfg.out_dir) / (cfg.run_name or f"{cfg.layers}_s{cfg.seed}")
     run_dir.mkdir(parents=True, exist_ok=True)
-    for stale in ("final_eval.json", "final_eval.npz", "log.jsonl"):
+    resume_path = run_dir / "resume.pt"
+    resuming = bool(cfg.resume) and resume_path.exists()
+    stale_files = ["final_eval.json", "final_eval.npz"] + ([] if resuming else ["log.jsonl"])
+    for stale in stale_files:
         (run_dir / stale).unlink(missing_ok=True)
 
     task = cfg.make_task()
     model = ICLModel(cfg.model(task.vocab_size)).to(device)
     params = {"total": model.num_params(), "mixers": mixer_param_count(model)}
-    (run_dir / "config.json").write_text(json.dumps({"train": dataclasses.asdict(cfg), "params": params}, indent=2))
     print(f"[{run_dir.name}] task={task.name} device={device} params={params['total']:,}", flush=True)
 
     optimizer = make_optimizer(model, cfg, device)
+    start_step = 0
+    if resuming:
+        state = torch.load(resume_path, map_location=device)
+        if state["config"] != _resume_key(cfg):
+            raise ValueError(f"{resume_path} was saved with a different configuration")
+        model.load_state_dict(state["model"])
+        optimizer.load_state_dict(state["optimizer"])
+        start_step = state["step"]
+        _truncate_log(run_dir / "log.jsonl", start_step)
+        print(f"[{run_dir.name}] resuming at step {start_step}", flush=True)
+    else:
+        (run_dir / "config.json").write_text(json.dumps({"train": dataclasses.asdict(cfg), "params": params}, indent=2))
+    ckpt_dir = run_dir / "checkpoints"
+    if cfg.save_every:
+        ckpt_dir.mkdir(exist_ok=True)
+
     loader = DataLoader(
-        StepBatches(task, cfg),
+        StepBatches(task, cfg, start_step),
         batch_size=None,
         shuffle=False,
         num_workers=cfg.num_workers,
@@ -256,9 +300,13 @@ def main(argv: list[str] | None = None) -> None:
         log_file.flush()
 
     model.train()
-    start = time.time()
+    prior = 0.0
+    if resuming and (run_dir / "log.jsonl").exists():
+        lines = (run_dir / "log.jsonl").read_text().splitlines()
+        prior = json.loads(lines[-1])["elapsed_s"] if lines else 0.0
+    start = time.time() - prior
     window_loss, window_n = 0.0, 0
-    for step, (tokens, loss_mask) in enumerate(loader):
+    for step, (tokens, loss_mask) in enumerate(loader, start=start_step):
         lr = lr_at(step, cfg)
         for group in optimizer.param_groups:
             group["lr"] = lr
@@ -291,12 +339,21 @@ def main(argv: list[str] | None = None) -> None:
             if done % cfg.eval_every == 0 or done == cfg.steps:
                 record.update(validate(model))
                 torch.save(model.state_dict(), run_dir / "model.pt")
+            if cfg.save_every and done % cfg.save_every == 0:
+                torch.save(model.state_dict(), ckpt_dir / f"step_{done:05d}.pt")
+            if done % cfg.eval_every == 0 and done < cfg.steps:
+                _atomic_save(
+                    {"model": model.state_dict(), "optimizer": optimizer.state_dict(), "step": done,
+                     "config": _resume_key(cfg)},
+                    resume_path,
+                )  # fmt: skip
             log(record)
             msg = " ".join(f"{k}={v:.4g}" if isinstance(v, float) else f"{k}={v}" for k, v in record.items())
             print(f"[{run_dir.name}] {msg}", flush=True)
 
     log_file.close()
     torch.save(model.state_dict(), run_dir / "model.pt")
+    resume_path.unlink(missing_ok=True)
 
     results = evaluate_grid(model, task, device, cfg.final_eval_pairs)
     arrays = {}
