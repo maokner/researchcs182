@@ -1,0 +1,39 @@
+{
+  "train": {
+    "layers": "GAGG",
+    "d_model": 128,
+    "num_heads": 2,
+    "head_dim": 64,
+    "min_cmds": 1,
+    "max_cmds": 8,
+    "min_demos": 1,
+    "max_demos": 4,
+    "direct_prob": 0.25,
+    "seed": 0,
+    "steps": 20000,
+    "batch_size": 256,
+    "lr": 0.001,
+    "min_lr_ratio": 0.1,
+    "warmup_steps": 1000,
+    "weight_decay": 0.1,
+    "grad_clip": 1.0,
+    "log_every": 100,
+    "eval_every": 1000,
+    "val_size": 2048,
+    "quick_eval_pairs": 512,
+    "final_eval_pairs": 2000,
+    "num_workers": 1,
+    "device": "auto",
+    "out_dir": "/workspace/runs/main",
+    "run_name": ""
+  },
+  "params": {
+    "total": 873548,
+    "mixers": {
+      "0:G": 84036,
+      "1:A": 81920,
+      "2:G": 84036,
+      "3:G": 84036
+    }
+  }
+}

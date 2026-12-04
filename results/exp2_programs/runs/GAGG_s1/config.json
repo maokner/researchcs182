@@ -1,0 +1,46 @@
+{
+  "train": {
+    "task": "programs",
+    "layers": "GAGG",
+    "d_model": 128,
+    "num_heads": 4,
+    "head_dim": 32,
+    "min_demos": 1,
+    "max_demos": 4,
+    "direct_prob": 0.25,
+    "min_cmds": 1,
+    "max_cmds": 8,
+    "min_vars": 1,
+    "max_vars": 6,
+    "min_stmts": 1,
+    "max_stmts": 8,
+    "seed": 1,
+    "steps": 20000,
+    "batch_size": 256,
+    "lr": 0.001,
+    "min_lr_ratio": 0.1,
+    "warmup_steps": 1000,
+    "weight_decay": 0.1,
+    "grad_clip": 1.0,
+    "log_every": 100,
+    "eval_every": 1000,
+    "val_size": 2048,
+    "quick_eval_pairs": 512,
+    "final_eval_pairs": 2000,
+    "num_workers": 0,
+    "cpu_threads": 1,
+    "data_file": "/workspace/data/programs_s1.npy",
+    "device": "auto",
+    "out_dir": "/workspace/runs/exp2",
+    "run_name": ""
+  },
+  "params": {
+    "total": 877816,
+    "mixers": {
+      "0:G": 84520,
+      "1:A": 81920,
+      "2:G": 84520,
+      "3:G": 84520
+    }
+  }
+}

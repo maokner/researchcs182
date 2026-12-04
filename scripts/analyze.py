@@ -312,7 +312,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("runs_dir", type=Path)
     parser.add_argument("--out", type=Path, default=None, help="default: <runs_dir>/analysis")
-    parser.add_argument("--copy-logs", action="store_true", help="also copy each run's config and log into --out")
+    parser.add_argument(
+        "--copy-logs", action="store_true", help="also copy each run's config, log and evaluation files into --out"
+    )
     args = parser.parse_args()
     finals, logs = load(args.runs_dir)
     out = args.out or args.runs_dir / "analysis"
@@ -336,7 +338,7 @@ def main() -> None:
         for run_dir in sorted(p.parent for p in args.runs_dir.glob("*/log.jsonl")):
             dest = out / "runs" / run_dir.name
             dest.mkdir(parents=True, exist_ok=True)
-            for name in ("config.json", "log.jsonl", "final_eval.json"):
+            for name in ("config.json", "log.jsonl", "final_eval.json", "final_eval.npz"):
                 if (run_dir / name).exists():
                     shutil.copy2(run_dir / name, dest / name)
     print(f"wrote {out}")
