@@ -2,10 +2,12 @@
 
 Small models leave most of the GPU idle, so running several processes at once is the main speedup.
 Finished runs (those with final_eval.json) are skipped, so the script can be re-run after a crash.
-Any argument not listed below is passed through to ``python -m icl.train``.
+Any argument not listed below is passed through to ``python -m icl.train``; ``{seed}`` in it is replaced by the run's
+seed, so each seed can read its own pre-generated data file.
 
 Example:
-    python scripts/run_grid.py --out-dir runs/main --parallel 6 -- --steps 20000 --num-workers 3
+    python scripts/run_grid.py --out-dir runs/exp2 --parallel 6 -- --task programs \
+        --data-file /workspace/data/programs_s{seed}.npy
 """
 
 from __future__ import annotations
@@ -49,7 +51,8 @@ def main() -> None:
             run_dir.mkdir(parents=True, exist_ok=True)
             cmd = [
                 sys.executable, "-m", "icl.train",
-                "--layers", arch, "--seed", str(seed), "--out-dir", str(out), *train_args,
+                "--layers", arch, "--seed", str(seed), "--out-dir", str(out),
+                *(a.replace("{seed}", str(seed)) for a in train_args),
             ]  # fmt: skip
             log = (run_dir / "stdout.log").open("w")
             # One CPU thread per run: idle OpenMP threads spinning across many runs starve the CPU quota.
