@@ -13,6 +13,7 @@ Examples:
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
 import sys
@@ -25,39 +26,43 @@ API = "https://api.runpod.io/v2"
 DEFAULT_IMAGE = "runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404"
 
 
+class TransientError(RuntimeError):
+    """The API stayed unreachable through every retry."""
+
+
 class Client:
     def __init__(self, key: str) -> None:
         self.key = key
 
-    def request(self, method: str, path: str, body: dict | None = None) -> dict | list | None:
-        data = json.dumps(body).encode() if body is not None else None
-        req = urllib.request.Request(API + path, data=data, method=method)
+    def _send(self, req: urllib.request.Request, missing_ok: bool = False) -> dict | list | None:
+        """Send with retries on transient failures (network, DNS, 429, 5xx); 404 gives None if missing_ok."""
         req.add_header("Authorization", f"Bearer {self.key}")
         req.add_header("Content-Type", "application/json")
-        for attempt in range(5):
+        error: Exception | None = None
+        for attempt in range(6):
             try:
                 with urllib.request.urlopen(req, timeout=60) as resp:
                     raw = resp.read()
                     return json.loads(raw) if raw else None
             except urllib.error.HTTPError as e:
-                if e.code == 429 or e.code >= 500:
-                    time.sleep(float(e.headers.get("Retry-After", 2**attempt)))
-                    continue
-                raise SystemExit(f"{method} {path}: HTTP {e.code}: {e.read().decode(errors='replace')[:2000]}") from e
-            except urllib.error.URLError:
+                if e.code == 404 and missing_ok:
+                    return None
+                if e.code != 429 and e.code < 500:
+                    detail = e.read().decode(errors="replace")[:2000]
+                    raise SystemExit(f"{req.get_method()} {req.full_url}: HTTP {e.code}: {detail}") from e
+                error = e
+                time.sleep(float(e.headers.get("Retry-After", 2**attempt)))
+            except (OSError, http.client.HTTPException) as e:  # URLError, DNS, timeouts, resets
+                error = e
                 time.sleep(2**attempt)
-        raise SystemExit(f"{method} {path}: gave up after retries")
+        raise TransientError(f"{req.get_method()} {req.full_url}: gave up after retries: {error}")
+
+    def request(self, method: str, path: str, body: dict | None = None) -> dict | list | None:
+        data = json.dumps(body).encode() if body is not None else None
+        return self._send(urllib.request.Request(API + path, data=data, method=method))
 
     def pod(self, pod_id: str) -> dict | None:
-        req = urllib.request.Request(f"{API}/pods/{pod_id}", method="GET")
-        req.add_header("Authorization", f"Bearer {self.key}")
-        try:
-            with urllib.request.urlopen(req, timeout=60) as resp:
-                return json.loads(resp.read())
-        except urllib.error.HTTPError as e:
-            if e.code == 404:
-                return None
-            raise
+        return self._send(urllib.request.Request(f"{API}/pods/{pod_id}", method="GET"), missing_ok=True)
 
 
 def summary(pod: dict) -> dict:
@@ -137,33 +142,49 @@ def cmd_get(c: Client, a: argparse.Namespace) -> None:
 
 
 def cmd_watchdog(c: Client, a: argparse.Namespace) -> None:
-    """Terminate the pod when either the wall-clock or the cost limit is reached, whatever it is doing."""
+    """Terminate the pod when either the wall-clock or the cost limit is reached, whatever it is doing.
+
+    Network or API outages never stop the watchdog: while the API is unreachable, cost keeps accruing at the last
+    known rate, and a termination is retried until it succeeds.
+    """
     log = Path(a.log).expanduser() if a.log else None
+
+    def note(msg: str) -> None:
+        print(msg, flush=True)
+        if log:
+            with log.open("a") as f:
+                f.write(f"{time.strftime('%F %T')} {msg}\n")
+
     start = time.time() - a.already_hours * 3600
     spent = a.already_usd
     last = time.time()
+    rate = a.fallback_usd_per_hour
     while True:
-        pod = c.pod(a.pod_id)
-        now = time.time()
+        try:
+            pod = c.pod(a.pod_id)
+        except (TransientError, OSError, http.client.HTTPException) as e:
+            pod = {"status": "UNREACHABLE"}
+            note(f"API unreachable ({e}); counting cost at the last known rate")
         if pod is None or pod.get("status") == "TERMINATED":
-            msg = "pod gone; watchdog exiting"
-            print(msg, flush=True)
-            if log:
-                log.open("a").write(f"{time.strftime('%F %T')} {msg}\n")
+            note("pod gone; watchdog exiting")
             return
-        rate = float(pod.get("cost") or 0) + a.storage_usd_per_hour
+        now = time.time()
+        if "cost" in pod:
+            rate = float(pod.get("cost") or 0) + a.storage_usd_per_hour
         spent += rate * (now - last) / 3600
         last = now
         hours = (now - start) / 3600
-        line = f"{time.strftime('%F %T')} status={pod.get('status')} hours={hours:.2f} usd={spent:.2f} rate={rate:.3f}"
-        if log:
-            log.open("a").write(line + "\n")
+        line = f"status={pod.get('status')} hours={hours:.2f} usd={spent:.2f} rate={rate:.3f}"
+        note(line)
         if hours >= a.max_hours or spent >= a.max_usd:
-            print(f"limit reached ({line}); terminating", flush=True)
-            if log:
-                log.open("a").write("LIMIT REACHED; terminating\n")
-            cmd_terminate(c, a)
-            return
+            note(f"LIMIT REACHED ({line}); terminating")
+            while True:
+                try:
+                    cmd_terminate(c, a)
+                    return
+                except (TransientError, OSError, http.client.HTTPException, SystemExit) as e:
+                    note(f"terminate failed ({e}); retrying in 30 s")
+                    time.sleep(30)
         time.sleep(a.interval)
 
 
@@ -192,6 +213,9 @@ def main() -> None:
             q.add_argument("--storage-usd-per-hour", type=float, default=0.01)
             q.add_argument("--already-hours", type=float, default=0.0, help="time used before this watchdog started")
             q.add_argument("--already-usd", type=float, default=0.0, help="money spent before this watchdog started")
+            q.add_argument(
+                "--fallback-usd-per-hour", type=float, default=1.0, help="cost rate assumed until the API first answers"
+            )
             q.add_argument("--interval", type=float, default=60)
             q.add_argument("--log", default="")
     sub.add_parser("list")
