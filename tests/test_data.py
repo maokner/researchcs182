@@ -150,3 +150,9 @@ def test_generation_is_deterministic():
     _, a = _batch(seed=8)
     _, b = _batch(seed=8)
     assert (a.tokens == b.tokens).all()
+
+
+def test_loss_mask_is_exactly_the_arrow_tokens():
+    """Pre-generated streams store only tokens and recover the loss mask this way."""
+    _, batch = _batch(seed=9)
+    assert (batch.loss_mask == (batch.tokens == ARROW)).all()

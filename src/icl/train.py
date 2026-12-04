@@ -1,14 +1,15 @@
-"""Train one model on the in-context rule-learning task and evaluate it.
+"""Train one model on an in-context rule-learning task and evaluate it.
 
-Example:
-    python -m icl.train --layers GGAG --seed 0 --out-dir runs/main
+Examples:
+    python -m icl.train --task programs --layers GGAG --seed 0 --out-dir runs/exp2
+    python -m icl.train --task rules --layers GGGG --seed 0 --out-dir runs/exp1
 
 Outputs in ``<out-dir>/<run-name>/``:
     config.json       full configuration and parameter counts
     log.jsonl         training and validation metrics over time
+    model.pt          weights, refreshed at every evaluation and at the end
     final_eval.json   paired accuracy for every evaluation condition (written last; marks the run as done)
     final_eval.npz    per-prompt correctness, for prompt-level comparisons between runs
-    model.pt          final weights
 """
 
 from __future__ import annotations
@@ -26,24 +27,33 @@ import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader, Dataset
 
-from icl.data import VOCAB_SIZE, TaskConfig, render, sample_spec, train_rng, val_rng
+from icl.data import TaskConfig
 from icl.evaluate import autocast, evaluate_grid, paired_correct, predict_answers, summarize
 from icl.model import ICLModel, ModelConfig, mixer_param_count
+from icl.programs import ProgramConfig
+from icl.tasks import ProgramsTask, RulesTask
 
 
 @dataclass
 class TrainConfig:
+    task: str = "programs"
     # model
     layers: str = "GGGG"
     d_model: int = 128
-    num_heads: int = 2
-    head_dim: int = 64
-    # task
-    min_cmds: int = 1
-    max_cmds: int = 8
+    num_heads: int = 4
+    head_dim: int = 32
+    # shared task settings
     min_demos: int = 1
     max_demos: int = 4
     direct_prob: float = 0.25
+    # experiment 1 (rules)
+    min_cmds: int = 1
+    max_cmds: int = 8
+    # experiment 2 (programs)
+    min_vars: int = 1
+    max_vars: int = 6
+    min_stmts: int = 1
+    max_stmts: int = 8
     # optimization
     seed: int = 0
     steps: int = 20000
@@ -60,21 +70,36 @@ class TrainConfig:
     quick_eval_pairs: int = 512
     final_eval_pairs: int = 2000
     # runtime
-    num_workers: int = 4
+    num_workers: int = 1
+    data_file: str = ""  # pre-generated training stream from ``python -m icl.pregen``; empty = generate on the fly
     device: str = "auto"
     out_dir: str = "runs/default"
     run_name: str = ""
 
-    def task(self) -> TaskConfig:
-        return TaskConfig(self.min_cmds, self.max_cmds, self.min_demos, self.max_demos, self.direct_prob)
+    def make_task(self) -> RulesTask | ProgramsTask:
+        if self.task == "rules":
+            return RulesTask(TaskConfig(self.min_cmds, self.max_cmds, self.min_demos, self.max_demos, self.direct_prob))
+        if self.task == "programs":
+            return ProgramsTask(
+                ProgramConfig(
+                    min_vars=self.min_vars,
+                    max_vars=self.max_vars,
+                    min_stmts=self.min_stmts,
+                    max_stmts=self.max_stmts,
+                    min_demos=self.min_demos,
+                    max_demos=self.max_demos,
+                    direct_prob=self.direct_prob,
+                )
+            )
+        raise ValueError(f"unknown task {self.task!r}")
 
-    def model(self) -> ModelConfig:
+    def model(self, vocab_size: int) -> ModelConfig:
         return ModelConfig(
             layers=self.layers,
             d_model=self.d_model,
             num_heads=self.num_heads,
             head_dim=self.head_dim,
-            vocab_size=VOCAB_SIZE,
+            vocab_size=vocab_size,
         )
 
 
@@ -92,17 +117,48 @@ def resolve_device(name: str) -> torch.device:
     return torch.device(name)
 
 
+def train_rng(seed: int, step: int) -> np.random.Generator:
+    return np.random.default_rng([0, seed, step])
+
+
+def val_rng(chunk: int) -> np.random.Generator:
+    """Validation data is the same for every run, regardless of the training seed."""
+    return np.random.default_rng([1, chunk])
+
+
+# Settings that determine the training stream; a pre-generated file must match them exactly.
+STREAM_FIELDS = (
+    "task", "min_demos", "max_demos", "direct_prob", "min_cmds", "max_cmds",
+    "min_vars", "max_vars", "min_stmts", "max_stmts", "seed", "steps", "batch_size",
+)  # fmt: skip
+
+
+def stream_settings(cfg: TrainConfig) -> dict:
+    return {f: getattr(cfg, f) for f in STREAM_FIELDS}
+
+
 class StepBatches(Dataset):
     """Batch ``i`` is a pure function of (seed, i), so every architecture sees identical training data."""
 
-    def __init__(self, task: TaskConfig, batch_size: int, seed: int, steps: int) -> None:
-        self.task, self.batch_size, self.seed, self.steps = task, batch_size, seed, steps
+    def __init__(self, task, cfg: TrainConfig) -> None:
+        self.task, self.batch_size, self.seed, self.steps = task, cfg.batch_size, cfg.seed, cfg.steps
+        self.data_file = cfg.data_file
+        self._stream = None
+        if self.data_file:
+            meta = json.loads(Path(self.data_file).with_suffix(".json").read_text())
+            if meta != stream_settings(cfg):
+                raise ValueError(f"{self.data_file} was generated with different settings: {meta}")
 
     def __len__(self) -> int:
         return self.steps
 
     def __getitem__(self, step: int) -> tuple[torch.Tensor, torch.Tensor]:
-        batch = render(sample_spec(train_rng(self.seed, step), self.task, self.batch_size))
+        if self.data_file:
+            if self._stream is None:
+                self._stream = np.load(self.data_file, mmap_mode="r")
+            tokens = torch.from_numpy(self._stream[step].astype(np.int64))
+            return tokens, tokens == self.task.arrow_token
+        batch = self.task.train_batch(train_rng(self.seed, step), self.batch_size)
         return torch.from_numpy(batch.tokens), torch.from_numpy(batch.loss_mask)
 
 
@@ -135,10 +191,9 @@ def make_optimizer(model: torch.nn.Module, cfg: TrainConfig, device: torch.devic
 
 
 class Validator:
-    def __init__(self, cfg: TrainConfig, device: torch.device) -> None:
-        task = cfg.task()
+    def __init__(self, cfg: TrainConfig, task, device: torch.device) -> None:
         chunk = 512
-        batches = [render(sample_spec(val_rng(i), task, chunk)) for i in range(math.ceil(cfg.val_size / chunk))]
+        batches = [task.train_batch(val_rng(i), chunk) for i in range(math.ceil(cfg.val_size / chunk))]
         self.tokens = np.concatenate([b.tokens for b in batches])[: cfg.val_size]
         self.loss_mask = np.concatenate([b.loss_mask for b in batches])[: cfg.val_size]
         self.query_pos = np.concatenate([b.query_pos for b in batches])[: cfg.val_size]
@@ -157,17 +212,9 @@ class Validator:
         model.train()
         pred = predict_answers(model, self.tokens, self.query_pos, self.device)
         out = {"val_loss": float(np.mean(losses)), "val_query_acc": float((pred == self.answer).mean())}
-        quick = {
-            "K1_D1": (1, 1, False),
-            f"K{self.task.max_cmds}_D1": (self.task.max_cmds, 1, False),
-            f"K{self.task.max_cmds}_D{self.task.max_demos}": (self.task.max_cmds, self.task.max_demos, False),
-            f"direct_K{self.task.max_cmds}_D1": (self.task.max_cmds, 1, True),
-        }
-        for name, (k, d, direct) in quick.items():
-            correct = paired_correct(
-                model, self.task, self.device, n_cmds=k, n_demos=d, direct=direct, n_pairs=self.cfg.quick_eval_pairs
-            )
-            out[f"paired_{name}"] = summarize(correct)["paired_acc"]
+        for name, cond in self.task.quick_conditions().items():
+            correct = paired_correct(model, self.task, self.device, cond, self.cfg.quick_eval_pairs)
+            out[f"paired_{name}"] = summarize(*correct)["paired_acc"]
         return out
 
 
@@ -182,15 +229,15 @@ def main(argv: list[str] | None = None) -> None:
     for stale in ("final_eval.json", "final_eval.npz", "log.jsonl"):
         (run_dir / stale).unlink(missing_ok=True)
 
-    model = ICLModel(cfg.model()).to(device)
+    task = cfg.make_task()
+    model = ICLModel(cfg.model(task.vocab_size)).to(device)
     params = {"total": model.num_params(), "mixers": mixer_param_count(model)}
     (run_dir / "config.json").write_text(json.dumps({"train": dataclasses.asdict(cfg), "params": params}, indent=2))
-    print(f"[{run_dir.name}] device={device} params={params['total']:,}", flush=True)
+    print(f"[{run_dir.name}] task={task.name} device={device} params={params['total']:,}", flush=True)
 
     optimizer = make_optimizer(model, cfg, device)
-    task = cfg.task()
     loader = DataLoader(
-        StepBatches(task, cfg.batch_size, cfg.seed, cfg.steps),
+        StepBatches(task, cfg),
         batch_size=None,
         shuffle=False,
         num_workers=cfg.num_workers,
@@ -198,7 +245,7 @@ def main(argv: list[str] | None = None) -> None:
         persistent_workers=cfg.num_workers > 0,
         prefetch_factor=4 if cfg.num_workers > 0 else None,
     )
-    validate = Validator(cfg, device)
+    validate = Validator(cfg, task, device)
 
     log_file = (run_dir / "log.jsonl").open("a")
 
@@ -231,17 +278,17 @@ def main(argv: list[str] | None = None) -> None:
             train_loss = (window_loss / window_n).item()
             if not math.isfinite(train_loss):
                 raise RuntimeError(f"non-finite training loss by step {done}")
-            elapsed = time.time() - start
             record = {
                 "step": done,
                 "train_loss": train_loss,
                 "lr": lr,
                 "grad_norm": float(grad_norm),
-                "elapsed_s": elapsed,
+                "elapsed_s": time.time() - start,
             }
             window_loss, window_n = 0.0, 0
             if done % cfg.eval_every == 0 or done == cfg.steps:
                 record.update(validate(model))
+                torch.save(model.state_dict(), run_dir / "model.pt")
             log(record)
             msg = " ".join(f"{k}={v:.4g}" if isinstance(v, float) else f"{k}={v}" for k, v in record.items())
             print(f"[{run_dir.name}] {msg}", flush=True)
@@ -251,16 +298,19 @@ def main(argv: list[str] | None = None) -> None:
 
     results = evaluate_grid(model, task, device, cfg.final_eval_pairs)
     arrays = {}
-    for key, (correct_a, correct_b) in results.items():
+    for key, (_, correct_a, correct_b) in results.items():
         arrays[f"{key.replace('/', '.')}.a"] = correct_a
         arrays[f"{key.replace('/', '.')}.b"] = correct_b
     np.savez_compressed(run_dir / "final_eval.npz", **arrays)
     summary = {
+        "task": task.name,
+        "axes": list(task.axes),
+        "reference": getattr(task, "reference", None),
         "layers": cfg.layers,
         "seed": cfg.seed,
         "params": params,
         "train_time_s": time.time() - start,
-        "results": {key: summarize(pair) for key, pair in results.items()},
+        "results": {key: {"cond": cond, **summarize(a, b)} for key, (cond, a, b) in results.items()},
     }
     (run_dir / "final_eval.json").write_text(json.dumps(summary, indent=2))
     print(f"[{run_dir.name}] done in {summary['train_time_s']:.0f}s", flush=True)

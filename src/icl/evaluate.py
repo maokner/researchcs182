@@ -1,10 +1,10 @@
 """Paired-accuracy evaluation.
 
-For each condition (number of commands K, demonstrations per command D, nonce or direct) we build
-prompt pairs that are identical except that the queried command has a different meaning in each.
-A pair counts as correct only if the model answers both prompts correctly, so a model that ignores
-the demonstrations scores about 0.
-Evaluation prompts depend only on the condition, so every run is scored on exactly the same prompts.
+For each condition we build prompt pairs that are identical except that the made-up command has a different
+meaning in each, so the two answers differ.
+A pair counts as correct only if the model answers both prompts correctly, so a model that ignores the
+demonstrations scores about 0.
+Evaluation prompts depend only on the task and condition, so every run is scored on exactly the same prompts.
 """
 
 from __future__ import annotations
@@ -14,10 +14,7 @@ import contextlib
 import numpy as np
 import torch
 
-from icl.data import TaskConfig, eval_rng, paired_spec, render, sample_spec, used_length
-
-EVAL_CMDS = (1, 2, 4, 8)
-EVAL_DEMOS = (0, 1, 2, 3, 4)
+from icl.tasks import condition_key, eval_rng
 
 
 def autocast(device: torch.device) -> contextlib.AbstractContextManager:
@@ -47,59 +44,24 @@ def predict_answers(
     return np.concatenate(preds)
 
 
-def paired_correct(
-    model: torch.nn.Module,
-    task: TaskConfig,
-    device: torch.device,
-    *,
-    n_cmds: int,
-    n_demos: int,
-    direct: bool,
-    n_pairs: int,
-) -> tuple[np.ndarray, np.ndarray]:
+def paired_correct(model, task, device: torch.device, cond: dict, n_pairs: int) -> tuple[np.ndarray, np.ndarray]:
     """Per-prompt correctness for both halves of each pair."""
-    rng = eval_rng(n_cmds, n_demos, direct)
-    spec_a = sample_spec(rng, task, n_pairs, n_cmds=n_cmds, n_demos=n_demos, direct=direct)
-    spec_b = paired_spec(rng, spec_a)
-    length = used_length(spec_a)
-    out = []
-    for spec in (spec_a, spec_b):
-        batch = render(spec)
-        pred = predict_answers(model, batch.tokens[:, :length], batch.query_pos, device)
-        out.append(pred == batch.answer)
-    return out[0], out[1]
+    a, b = task.paired(eval_rng(task, cond), n_pairs, cond)
+    pred_a = predict_answers(model, a.tokens, a.query_pos, device)
+    pred_b = predict_answers(model, b.tokens, b.query_pos, device)
+    return pred_a == a.answer, pred_b == b.answer
 
 
-def condition_key(direct: bool, n_cmds: int, n_demos: int) -> str:
-    return f"{'direct' if direct else 'nonce'}/K{n_cmds}/D{n_demos}"
-
-
-def evaluate_grid(
-    model: torch.nn.Module,
-    task: TaskConfig,
-    device: torch.device,
-    n_pairs: int,
-    cmds: tuple[int, ...] = EVAL_CMDS,
-    demos: tuple[int, ...] = EVAL_DEMOS,
-) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+def evaluate_grid(model, task, device: torch.device, n_pairs: int) -> dict[str, tuple[dict, np.ndarray, np.ndarray]]:
     results = {}
-    for direct in (False, True):
-        for k in cmds:
-            if k > task.max_cmds:
-                continue
-            for d in demos:
-                if d > task.max_demos:
-                    continue
-                results[condition_key(direct, k, d)] = paired_correct(
-                    model, task, device, n_cmds=k, n_demos=d, direct=direct, n_pairs=n_pairs
-                )
+    for cond in task.eval_conditions():
+        results[condition_key(task, cond)] = (cond, *paired_correct(model, task, device, cond, n_pairs))
     return results
 
 
-def summarize(correct: tuple[np.ndarray, np.ndarray]) -> dict[str, float]:
-    a, b = correct
+def summarize(correct_a: np.ndarray, correct_b: np.ndarray) -> dict[str, float]:
     return {
-        "paired_acc": float((a & b).mean()),
-        "acc": float(np.concatenate([a, b]).mean()),
-        "n_pairs": len(a),
+        "paired_acc": float((correct_a & correct_b).mean()),
+        "acc": float(np.concatenate([correct_a, correct_b]).mean()),
+        "n_pairs": len(correct_a),
     }

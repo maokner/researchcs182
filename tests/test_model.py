@@ -8,6 +8,8 @@ torch = pytest.importorskip("torch")
 from icl.data import VOCAB_SIZE, TaskConfig, render, sample_spec  # noqa: E402
 from icl.evaluate import evaluate_grid, summarize  # noqa: E402
 from icl.model import ICLModel, ModelConfig, mixer_param_count  # noqa: E402
+from icl.programs import ProgramConfig  # noqa: E402
+from icl.tasks import ProgramsTask, RulesTask  # noqa: E402
 from icl.train import answer_loss  # noqa: E402
 
 HAS_CUDA = torch.cuda.is_available()
@@ -59,10 +61,15 @@ def test_a_few_steps_reduce_loss_on_a_fixed_batch(layers):
     assert losses[-1] < 0.8 * losses[0], losses
 
 
-def test_evaluation_runs_end_to_end():
-    model = _model("AAAA")
-    task = TaskConfig(max_cmds=2, max_demos=2)
-    results = evaluate_grid(model, task, DEVICE, n_pairs=8, cmds=(1, 2), demos=(0, 2))
-    assert set(results) == {f"{m}/K{k}/D{d}" for m in ("nonce", "direct") for k in (1, 2) for d in (0, 2)}
-    s = summarize(results["nonce/K2/D2"])
-    assert 0.0 <= s["paired_acc"] <= s["acc"] <= 1.0
+@pytest.mark.parametrize(
+    "task",
+    [RulesTask(TaskConfig(max_cmds=2, max_demos=2)), ProgramsTask(ProgramConfig(max_vars=2, max_stmts=2, max_demos=2))],
+    ids=["rules", "programs"],
+)
+def test_evaluation_runs_end_to_end(task):
+    model = ICLModel(ModelConfig(layers="AAAA", vocab_size=task.vocab_size)).to(DEVICE)
+    results = evaluate_grid(model, task, DEVICE, n_pairs=8)
+    assert len(results) == len(task.eval_conditions())
+    for _cond, a, b in results.values():
+        s = summarize(a, b)
+        assert 0.0 <= s["paired_acc"] <= s["acc"] <= 1.0

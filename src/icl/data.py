@@ -215,17 +215,3 @@ def render(spec: PromptSpec) -> Batch:
 def used_length(spec: PromptSpec) -> int:
     """Number of token positions actually used by the longest prompt in the batch."""
     return int(1 + (spec.query_item.max() + 1) * ITEM_LEN)
-
-
-def train_rng(seed: int, step: int) -> np.random.Generator:
-    return np.random.default_rng([0, seed, step])
-
-
-def val_rng(chunk: int) -> np.random.Generator:
-    """Validation data is the same for every run, regardless of the training seed."""
-    return np.random.default_rng([1, chunk])
-
-
-def eval_rng(n_cmds: int, n_demos: int, direct: bool) -> np.random.Generator:
-    """Evaluation prompts are the same for every run, so runs can be compared prompt by prompt."""
-    return np.random.default_rng([2, n_cmds, n_demos, int(direct)])
