@@ -98,6 +98,7 @@ def main() -> None:
     parser.add_argument("--ablate-layers", type=int, nargs="*", default=[1])
     parser.add_argument("--curves", action="store_true", help="also score every checkpoints/step_*.pt")
     parser.add_argument("--device", default="auto")
+    parser.add_argument("--allow-unfinished", action="store_true", help="also score runs without final_eval.json")
     args = parser.parse_args()
     device = resolve_device(args.device)
 
@@ -105,6 +106,10 @@ def main() -> None:
     for run_dir in args.runs:
         if not (run_dir / "model.pt").exists():
             print(f"skip {run_dir} (no model.pt)")
+            continue
+        if not (run_dir / "final_eval.json").exists() and not args.allow_unfinished:
+            # model.pt is rewritten at every evaluation, so only a finished run has its final weights.
+            print(f"skip {run_dir} (still training: no final_eval.json)")
             continue
         t0 = time.time()
         model, cfg = load_run(run_dir, device)
