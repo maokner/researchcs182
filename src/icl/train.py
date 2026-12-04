@@ -71,6 +71,7 @@ class TrainConfig:
     final_eval_pairs: int = 2000
     # runtime
     num_workers: int = 1
+    cpu_threads: int = 1  # torch CPU threads; containers often report far more CPUs than their quota allows
     data_file: str = ""  # pre-generated training stream from ``python -m icl.pregen``; empty = generate on the fly
     device: str = "auto"
     out_dir: str = "runs/default"
@@ -221,6 +222,7 @@ class Validator:
 def main(argv: list[str] | None = None) -> None:
     cfg = parse_args(argv)
     device = resolve_device(cfg.device)
+    torch.set_num_threads(cfg.cpu_threads)
     torch.manual_seed(cfg.seed)
     torch.backends.cuda.matmul.allow_tf32 = True
 

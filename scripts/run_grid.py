@@ -11,6 +11,7 @@ Example:
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 import time
@@ -51,7 +52,9 @@ def main() -> None:
                 "--layers", arch, "--seed", str(seed), "--out-dir", str(out), *train_args,
             ]  # fmt: skip
             log = (run_dir / "stdout.log").open("w")
-            running.append((run_dir.name, subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)))
+            # One CPU thread per run: idle OpenMP threads spinning across many runs starve the CPU quota.
+            env = {**os.environ, "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"}
+            running.append((run_dir.name, subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=env)))
             print(f"start {run_dir.name}", flush=True)
         time.sleep(5)
         still = []
