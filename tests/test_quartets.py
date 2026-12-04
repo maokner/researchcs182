@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 import torch
 
+from icl import blocks as BL
 from icl import diagnostic as D
 from icl import interpreter as I
 from icl import programs as P
@@ -126,14 +127,22 @@ def _load_script(name):
 
 def _fake_run(root, arch, seed, hidden, explicit):
     def block(h, e):
-        q = {mode: {k: v for k in Q.quartet_metrics(np.ones(4, bool))} for mode, v in (("hidden", h), ("explicit", e))}
-        return {"quartets": q, "fourop_V6_S8_D1": {"hidden": {"paired_acc": h}, "explicit": {"paired_acc": e}}}
+        def mode(v):
+            return {k: v for k in ("same_answer_group_acc", "block_acc", "item_acc", "same_answer_pair_acc",
+                                   "quartet_acc")}  # fmt: skip
+
+        return {
+            "quartets": {"hidden": mode(h), "explicit": mode(e)},
+            "fourop_V6_S8_D1": {"hidden": {"paired_acc": h}, "explicit": {"paired_acc": e}},
+            "blocks": {k: {"hidden": mode(h), "explicit": mode(e)} for k in BL.PATTERNS},
+        }
 
     d = root / f"{arch}_s{seed}"
     d.mkdir(parents=True)
     zero = f"zero_L1_{arch[1]}"
     metrics = {"full": block(hidden, explicit), zero: block(hidden - 0.1, explicit - 0.01)}
-    summary = {"controls": {}, "interpreter_check": {"prompts_checked": 4}, "metrics": metrics}
+    controls = {"quartets": {"answer_only": {"same_answer_pair_acc": 0}, "body_only": {"same_answer_pair_acc": 0.5}}}
+    summary = {"controls": controls, "interpreter_check": {"quartets": {"prompts_checked": 4}}, "metrics": metrics}
     (d / "diagnostic.json").write_text(json.dumps(summary))
 
 
@@ -144,10 +153,42 @@ def test_decision_rule(tmp_path, gain, expected):
     seeds = list(range(10, 18))
     for s in seeds:
         noise = rng.normal(0, 0.005)
-        _fake_run(tmp_path, "GGGG", s, 0.90, 0.98)
-        _fake_run(tmp_path, "GAGG", s, 0.90 + gain + noise, 0.98)
+        _fake_run(tmp_path, "GGGG", s, 0.60, 0.98)
+        _fake_run(tmp_path, "GAGG", s, 0.60 + gain + noise, 0.98)
     r = mod.analyze(tmp_path, seeds, "GGGG", "GAGG", 0.02, 1)
     assert r["primary"]["decision"] == expected
     assert r["primary"]["n"] == 8
-    assert r["ablation"]["GAGG"]["hidden_minus_explicit_cost"]["mean"] == pytest.approx(0.09)
+    assert r["ablation"]["GAGG"]["primary"]["hidden_minus_explicit_cost"]["mean"] == pytest.approx(0.09)
     assert "Primary" in mod.markdown(r)
+
+
+@pytest.mark.parametrize("key", list(BL.PATTERNS))
+def test_blocks_pass_the_independent_interpreter_and_defeat_partial_readers(key):
+    pattern = BL.PATTERNS[key]
+    b = BL.make_blocks(np.random.default_rng(1), CFG, 60, pattern)
+    assert BL.check_blocks(b, CFG) == {"blocks_checked": 60, "prompts_checked": 960}
+    fit = BL.make_blocks(np.random.default_rng(2), CFG, 2000, pattern)
+    c = BL.control_scores(b, fit)
+    assert c["answer_only"]["same_answer_group_acc"] == 0
+    assert c["body_only"]["same_answer_group_acc"] < 0.15
+    assert c["oracle"]["block_acc"] == 1
+    # Diagonal members show the block's answer under four different meanings.
+    shown = b.shown.reshape(-1, 16)[:, BL.DIAGONAL]
+    assert (shown == b.answer[:, None]).all()
+
+
+def test_block_patterns_place_the_statements_in_order():
+    b = BL.make_blocks(np.random.default_rng(3), CFG, 20, ("cmd", "add"))
+    for r in range(0, 320, 16):
+        demo = I.parse(b.hidden.tokens[r].tolist())[0]
+        on_asked = [s for s in demo.statements[CFG.max_vars :] if not s.is_assign and s.target == demo.asked]
+        assert [s.is_nonce for s in on_asked] == [True, False]
+        assert on_asked[1].op_name == "add"
+
+
+def test_block_metrics():
+    c = np.ones((2, 4, 4), bool)
+    c[1, 2, 2] = False  # one diagonal miss in block 1
+    m = BL.block_metrics(c.ravel())
+    assert m["same_answer_group_acc"] == 0.5 and m["block_acc"] == 0.5
+    assert m["same_body_group_acc"] == pytest.approx(7 / 8)

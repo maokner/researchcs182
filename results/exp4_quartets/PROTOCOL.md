@@ -1,6 +1,6 @@
 # Experiment 4 protocol: counterbalanced one-example command inference
 
-Status: **DRAFT**.
+Status: **DRAFT v2** (diagnostic revised after the ceiling check below; awaiting Matt's approval and the pilot gates).
 This file is committed and locked after the pilot gates pass and before any confirmatory run starts.
 After locking, any change is listed under "Deviations" with its reason.
 
@@ -9,11 +9,17 @@ After locking, any change is listed under "Deviations" with its reason.
 Does replacing one Gated DeltaNet block with attention (GAGG vs GGGG) improve one-example command inference by at least 2 percentage points beyond its effect on executing the same programs?
 The answer is YES, NO or INCONCLUSIVE according to the decision rule below.
 
-## Why a new diagnostic
+## History of the diagnostic (before any confirmatory run)
 
-On the experiment 2 benchmark, the demonstration's answer alone predicts the hidden operation about 47% of the time (chance is 25%), because ADD tends to give large numbers, DIFF small ones, and so on.
-In experiment 2, hidden and explicit conditions also used different random programs.
-This experiment removes both problems.
+1. **KEEP/SET quartets** (`src/icl/quartets.py`, the original brief).
+   On the 15 experiment 2 checkpoints, hidden same-answer pair accuracy was 0.976-0.997 and explicit about 1.000.
+   That fails the headroom gate: inferring KEEP vs SET from one example is solved once the answer cue is removed.
+2. **Answer-matched four-way blocks with the command alone** (`src/icl/blocks.py`, pattern `X`).
+   Also at ceiling: hidden 0.97-0.99 vs explicit 0.98-0.99.
+3. **Error analysis** on matched experiment 2 style pairs: hidden-only errors concentrate in demonstrations where a real operation acts on the asked variable after the made-up command (hidden 0.87-0.93 vs explicit 0.99; otherwise hidden 0.99).
+4. **Blocks with a real operation around the command** (patterns `X_add`, `X_diff`, `add_X`) have headroom on the experiment 2 checkpoints: hidden 0.24-0.93, explicit about 0.98.
+
+These design checks used experiment 2 seeds 0-2 only, which are excluded from the confirmatory analysis.
 
 ## Models and training (unchanged from experiment 2)
 
@@ -21,45 +27,41 @@ This experiment removes both problems.
   GAGG was picked using experiment 2 seeds 0-2, so those seeds are not used here.
 - Width 128, 4 layers, 4 heads of dim 32, 20,000 steps of batch 256, every other setting as in experiment 2 (`TrainConfig` defaults with `--task programs`).
 - Both models of a seed read the same pre-generated training stream (`data/programs_s{seed}.npy`).
-- New for this experiment, with no effect on training: `--save-every 1000` (weights every 1,000 steps) and `--resume 1` (crash recovery from the last evaluation; verified bit-exact on CPU).
-- Pilot seeds: 90 and 91 (or the experiment 2 checkpoints, seeds 0-2, if they can be retrieved).
-- Confirmatory seeds: 10, 11, 12, 13, 14, 15, 16, 17 (8 matched pairs).
+- New for this experiment, with no effect on training: `--save-every 1000` and `--resume 1` (crash recovery; verified bit-exact on CPU).
+- Pilot seeds: 90 and 91.
+- Confirmatory seeds: 10-17 (8 matched pairs) or 10-25 (16 pairs), as Matt decides before locking.
 
-## Diagnostic: counterbalanced KEEP/SET quartets
+## Diagnostic: answer-matched four-way blocks
 
-Implemented in `src/icl/quartets.py`.
-Each quartet has one demonstration program and one query program, both with 6 variables and 8 body statements (the hardest trained size).
-In the demonstration, the asked variable is assigned once (value `u`) and changed once by the made-up command (operand `v`); the other 5 variables and 7 statements are distractors from the experiment 2 generator.
-The four members cross the body order with the meaning:
+Implemented in `src/icl/blocks.py`.
+Each block has one demonstration program and one query program, both with 6 variables and 8 body statements (the hardest trained size).
+In the demonstration, the asked variable is assigned once and then goes through a fixed pattern of statements, with distractor statements in between:
 
-| member | demonstration | meaning | shown answer | query answer |
-|---|---|---|---|---|
-| 0 | `a = x ... dax a y` | KEEP | x | query under KEEP |
-| 1 | `a = x ... dax a y` | SET | y | query under SET |
-| 2 | `a = y ... dax a x` | KEEP | y | query under KEEP |
-| 3 | `a = y ... dax a x` | SET | x | query under SET |
+| pattern | asked variable |
+|---|---|
+| `X` | `a = u ; dax a v` |
+| `X_add` | `a = u ; dax a v ; ADD a w` |
+| `X_diff` | `a = u ; dax a v ; DIFF a w` |
+| `add_X` | `a = u ; ADD a w ; dax a v` |
 
-- `(x, y)` is random with `x != y`, both at least 1, `x + y <= 30`, and `x, y, x + y, |x - y|` all distinct, so every meaning stays in range and the demonstration identifies the meaning among all four operations, as in training.
-- Names, the made-up command token, distractors and the query program are identical across the quartet; the query's KEEP and SET answers differ.
-- Every quartet is rendered twice from identical programs: hidden (made-up command) and explicit (the command written as KEEP or SET).
-- Evaluation set: 4,000 quartets from `eval_quartets(cfg, 4000)` (fixed seed `EVAL_SEED`), so 16,000 hidden and 16,000 explicit prompts, identical for every model.
-- Every prompt is verified by an independent interpreter (`src/icl/interpreter.py`) before scoring: syntax, program size, range under all four meanings, unique identifiability of the meaning from the demonstration, stated answers, hidden/explicit twin identity, and the counterbalancing.
+- A block picks a shown answer A and four bodies (numbers u, v, w), one per meaning k, such that the pattern ends at A when the command means k.
+- Every body is crossed with every meaning: 16 prompts that share names, the made-up command token, distractors and the query program.
+- The four diagonal members (body k with meaning k) all show answer A, with four different meanings and four different required query answers.
+- Every body satisfies the experiment 2 rules: every value stays in 0..30 under every meaning, and the four meanings end at four different values, so each demonstration identifies the meaning.
+- Every block is rendered twice from identical programs: hidden (made-up command) and explicit (real operation name).
+- Evaluation set: 1,500 blocks per pattern (`eval_blocks(cfg, 1500, pattern)`, fixed seed), identical for every model.
+- Every prompt is verified by the independent interpreter (`src/icl/interpreter.py`) before scoring.
 
 ### Metrics
 
-- **Primary: same-answer, opposite-meaning pair accuracy.**
-  Pairs (0, 3) and (1, 2) show the same demonstration answer but need different query answers; a pair counts only if both are correct.
-- Secondary: complete-quartet accuracy (all four correct), same-body pair accuracy (pairs (0, 1) and (2, 3)), item accuracy.
+- **Same-answer group accuracy:** a block's four diagonal members are all correct.
+- **Primary:** the mean of same-answer group accuracy over the three hard patterns `X_add`, `X_diff`, `add_X`.
+- Secondary: all 16 members correct, item accuracy, each pattern separately, and pattern `X`.
 
-### Controls on the same prompts (exact, by construction)
+### Controls on the same prompts
 
-| reader | same-answer pair acc | quartet acc |
-|---|---|---|
-| uses only the shown answer (plus the query) | 0 | 0 |
-| uses only the demonstration body, ignoring its answer | at most 0.5 | 0 |
-| ignores the demonstration | 0 | 0 |
-
-A body-only rule such as "KEEP if the start value exceeds the operand" can reach 0.5 on the primary metric, so the complete-quartet metric is reported alongside it.
+- A reader that uses only the shown answer (plus the query) scores 0 on same-answer groups by construction.
+- The best reader that uses only the demonstration body, ignoring its answer (a lookup table fitted on 10,000 separate blocks), scores at most 0.06 on the three hard patterns.
 
 ## Primary statistic and decision rule
 
@@ -67,7 +69,7 @@ For each confirmatory seed `s`, on the primary metric:
 
 `delta_s = (GAGG_hidden - GGGG_hidden) - (GAGG_explicit - GGGG_explicit)`
 
-The estimate is the mean of `delta_s` over the 8 seeds with a 95% t-interval (df = 7, t = 2.365).
+The estimate is the mean of `delta_s` over seeds with a 95% t-interval.
 
 - **YES** if the interval's lower end is above +2.0 percentage points.
 - **NO** if the interval's upper end is below +2.0 percentage points.
@@ -78,36 +80,33 @@ Computed by `scripts/analyze_exp4.py` from each run's `diagnostic.json` (`script
 
 ## Secondary analyses (reported, no decision attached)
 
-1. The same difference of differences on complete-quartet, same-body pair and item accuracy.
-2. GAGG minus GGGG on hidden and on explicit separately.
-3. Matched experiment 2 style pairs at 6 variables, 8 statements, 1 demonstration, all four operations, with hidden and explicit rendered from identical programs (4,000 pairs).
-4. **Attention ablation:** zero the output of the layer-1 mixer at inference (GAGG: the attention layer; GGGG: the GDN layer at the same depth, as a reference).
-   Report the cost (full minus ablated) on hidden and on explicit and the per-seed hidden-minus-explicit cost with 95% intervals.
+1. The same difference of differences for every block pattern and block metric.
+2. The KEEP/SET quartets (`src/icl/quartets.py`, 4,000 quartets): the "simple inference is solved" result.
+3. Matched experiment 2 style pairs (6 variables, 8 statements, 1 demonstration, all four operations), hidden and explicit rendered from identical programs (4,000 pairs).
+4. **Attention ablation:** zero the layer-1 mixer output at inference (GAGG: the attention layer; GGGG: the GDN layer at the same depth, as a reference).
+   Report the cost (full minus ablated) on hidden and on explicit, and the hidden-minus-explicit cost, on the primary metric and the quartets.
 5. The normal experiment 2 four-operation benchmark (`final_eval.json`) and training curves for every run.
-6. Diagnostic metrics at every saved checkpoint (every 1,000 steps), with and without the ablation.
+6. Block metrics at every saved checkpoint (every 1,000 steps; 250 blocks per pattern), with and without the ablation.
 
-## Pilot gates
-
-The pilot uses only pilot models; confirmatory models are not evaluated on anything before this protocol is locked.
+## Pilot gates (on pilot seeds 90 and 91 only)
 
 1. **Interpreter:** every diagnostic prompt passes the independent checks.
-2. **Explicit control:** for every pilot model, explicit same-answer pair accuracy is at least 0.90.
-   Otherwise the format itself is out of distribution.
-3. **Floor:** for both architectures, mean hidden same-answer pair accuracy over pilot seeds is at least 0.60, above the 0.5 that a body-only rule can reach.
-4. **Headroom:** for GGGG, mean explicit minus hidden accuracy over pilot seeds is at least 0.02 and mean hidden accuracy is at most 0.97, so a +2 point hybrid advantage is possible.
+2. **Explicit control:** for every pilot model, explicit accuracy on the primary metric is at least 0.90.
+3. **Floor:** for both architectures, mean hidden accuracy on the primary metric is at least 0.20 (the controls score at most 0.06).
+4. **Headroom:** for GGGG, mean explicit minus hidden on the primary metric is at least 0.05.
 
 If every gate passes, the protocol is locked as written and the confirmatory runs start.
-If any gate fails, nothing confirmatory runs; the pilot results go to Matt with proposed changes, and changes are made only with his approval.
+If any gate fails, nothing confirmatory runs, and the pilot results go to Matt.
 
 ## Exclusions and failures
 
 - No run is excluded for its results.
 - A crashed run resumes from its last checkpoint.
-- If a run diverges (non-finite loss), both runs of that seed are reported, and the pair is replaced by the next unused seed (18, 19, ...).
+- If a run diverges (non-finite loss), both runs of that seed are reported, and the pair is replaced by the next unused seed.
 
 ## Separately approved follow-ups (not part of this protocol)
 
-- Temporarily freezing the GDN layers early in training to see whether a head start makes the hybrid rely on attention.
+- Temporarily freezing the GDN layers early in training to see whether a head start changes how the hybrid uses attention.
 
 ## Deviations
 

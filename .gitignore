@@ -5,3 +5,5 @@ __pycache__/
 .ruff_cache/
 /runs/
 /checkpoints/
+/logs_pod/
+/checkpoints_exp2/

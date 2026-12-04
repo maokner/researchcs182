@@ -1,13 +1,14 @@
 """Experiment 4 analysis: is the hybrid's advantage on hidden-command inference at least +2 points beyond its
 advantage on executing the same programs with the command written explicitly?
 
-Reads ``diagnostic.json`` from ``<runs>/<HYBRID>_s<seed>`` and ``<runs>/<BASE>_s<seed>`` for every seed that has
-both, and writes ``results.json`` and ``results.md`` to ``--out``.
+Reads ``diagnostic.json`` (from ``scripts/diagnose.py``) in ``<runs>/<HYBRID>_s<seed>`` and ``<runs>/<BASE>_s<seed>``
+for every seed that has both, and writes ``results.json`` and ``results.md`` to ``--out``.
 
-Primary statistic, per seed s (same training data for both models):
+For every metric and seed s (same training data for both models):
     delta_s = (hybrid_hidden - base_hidden) - (hybrid_explicit - base_explicit)
-on same-answer, opposite-meaning pair accuracy, with a 95% t-interval over seeds.
-Decision (pre-registered in results/exp4_quartets/PROTOCOL.md):
+with a 95% t-interval over seeds.
+Primary metric (see the protocol): same-answer group accuracy of the answer-matched blocks, averaged over the hard
+patterns. Decision on the primary only:
     YES           if the interval's lower end is above +threshold
     NO            if the interval's upper end is below +threshold
     INCONCLUSIVE  otherwise
@@ -20,33 +21,50 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections.abc import Callable
 from pathlib import Path
 
+from icl.blocks import HARD_PATTERNS, PATTERNS
 from icl.stats import mean_ci
 
-PRIMARY = "same_answer_pair_acc"
-SECONDARY = ("quartet_acc", "same_body_pair_acc", "item_acc")
+MODES = ("hidden", "explicit")
+Getter = Callable[[dict, str, str], float]
+
+
+def _blocks(key: str, metric: str = "same_answer_group_acc") -> Getter:
+    return lambda d, mode, abl: d["metrics"][abl]["blocks"][key][mode][metric]
+
+
+def _composite(metric: str = "same_answer_group_acc") -> Getter:
+    return lambda d, mode, abl: sum(_blocks(k, metric)(d, mode, abl) for k in HARD_PATTERNS) / len(HARD_PATTERNS)
+
+
+METRICS: dict[str, tuple[Getter, str]] = {
+    "primary": (
+        _composite(),
+        "blocks, hard patterns, same-answer group accuracy (mean of " + ", ".join(HARD_PATTERNS) + ")",
+    ),
+    "hard_block_acc": (_composite("block_acc"), "blocks, hard patterns, all 16 members correct"),
+    "hard_item_acc": (_composite("item_acc"), "blocks, hard patterns, item accuracy"),
+    **{f"blocks_{k}": (_blocks(k), f"blocks, pattern {k}, same-answer group accuracy") for k in PATTERNS},
+    "quartets": (
+        lambda d, mode, abl: d["metrics"][abl]["quartets"][mode]["same_answer_pair_acc"],
+        "KEEP/SET quartets, same-answer pair accuracy",
+    ),
+    "quartets_complete": (
+        lambda d, mode, abl: d["metrics"][abl]["quartets"][mode]["quartet_acc"],
+        "KEEP/SET quartets, all four correct",
+    ),
+    "fourop": (
+        lambda d, mode, abl: d["metrics"][abl]["fourop_V6_S8_D1"][mode]["paired_acc"],
+        "matched four-operation pairs (6 vars, 8 statements, 1 demo)",
+    ),
+}
 
 
 def load(runs: Path, arch: str, seed: int) -> dict | None:
     path = runs / f"{arch}_s{seed}" / "diagnostic.json"
     return json.loads(path.read_text()) if path.exists() else None
-
-
-def quartet(d: dict, metric: str, mode: str, ablation: str = "full") -> float:
-    return d["metrics"][ablation]["quartets"][mode][metric]
-
-
-def fourop(d: dict, mode: str, ablation: str = "full") -> float:
-    return d["metrics"][ablation]["fourop_V6_S8_D1"][mode]["paired_acc"]
-
-
-def interval(values: list[float], threshold: float | None = None) -> dict:
-    mean, half = mean_ci(values)
-    out = {"mean": mean, "lo": mean - half, "hi": mean + half, "n": len(values), "per_seed": values}
-    if threshold is not None:
-        out["decision"] = decide(out["lo"], out["hi"], threshold)
-    return out
 
 
 def decide(lo: float, hi: float, threshold: float) -> str:
@@ -57,14 +75,12 @@ def decide(lo: float, hi: float, threshold: float) -> str:
     return "INCONCLUSIVE"
 
 
-def did(base: dict, hyb: dict, get) -> float:
-    """(hybrid - base) on hidden minus (hybrid - base) on explicit."""
-    return (get(hyb, "hidden") - get(base, "hidden")) - (get(hyb, "explicit") - get(base, "explicit"))
-
-
-def side(pairs: list[tuple[int, dict, dict]], pos: int) -> list[dict]:
-    """The base (pos 0) or hybrid (pos 1) run of every seed pair."""
-    return [p[1 + pos] for p in pairs]
+def interval(values: list[float], threshold: float | None = None) -> dict:
+    mean, half = mean_ci(values)
+    out = {"mean": mean, "lo": mean - half, "hi": mean + half, "n": len(values), "per_seed": values}
+    if threshold is not None:
+        out["decision"] = decide(out["lo"], out["hi"], threshold)
+    return out
 
 
 def ablation_name(d: dict, layer: int) -> str | None:
@@ -73,76 +89,74 @@ def ablation_name(d: dict, layer: int) -> str | None:
 
 
 def analyze(runs: Path, seeds: list[int], base: str, hybrid: str, threshold: float, layer: int) -> dict:
-    pairs = [(s, load(runs, base, s), load(runs, hybrid, s)) for s in seeds]
-    missing = [s for s, b, h in pairs if b is None or h is None]
-    pairs = [(s, b, h) for s, b, h in pairs if b is not None and h is not None]
+    loaded = [(s, load(runs, base, s), load(runs, hybrid, s)) for s in seeds]
+    missing = [s for s, b, h in loaded if b is None or h is None]
+    pairs = [(s, b, h) for s, b, h in loaded if b is not None and h is not None]
     if len(pairs) < 2:
         raise SystemExit(f"need at least 2 complete seed pairs, have {len(pairs)} (missing seeds {missing})")
-    used = [s for s, _, _ in pairs]
 
+    def did(get: Getter, b: dict, h: dict) -> float:
+        return (get(h, "hidden", "full") - get(b, "hidden", "full")) - (
+            get(h, "explicit", "full") - get(b, "explicit", "full")
+        )
+
+    metrics = {}
+    for name, (get, desc) in METRICS.items():
+        metrics[name] = {
+            "description": desc,
+            "did": interval([did(get, b, h) for _, b, h in pairs], threshold if name == "primary" else None),
+            "levels": {
+                f"{arch}_{mode}": interval([get(p[1 + i], mode, "full") for p in pairs])
+                for i, arch in enumerate((base, hybrid))
+                for mode in MODES
+            },
+            "hybrid_minus_base": {
+                mode: interval([get(h, mode, "full") - get(b, mode, "full") for _, b, h in pairs]) for mode in MODES
+            },
+        }
+
+    get = METRICS["primary"][0]
     per_seed = []
     for s, b, h in pairs:
-        row = {"seed": s}
+        row = {"seed": s, "delta": did(get, b, h)}
         for arch, d in ((base, b), (hybrid, h)):
-            for mode in ("hidden", "explicit"):
-                row[f"{arch}_{mode}"] = quartet(d, PRIMARY, mode)
-        row["delta"] = did(b, h, lambda d, m: quartet(d, PRIMARY, m))
+            for mode in MODES:
+                row[f"{arch}_{mode}"] = get(d, mode, "full")
         per_seed.append(row)
 
-    out = {
+    # Ablation: zero one layer's mixer at inference. Cost = full - ablated, on the primary metric and the quartets.
+    ablation = {}
+    for i, arch in enumerate((base, hybrid)):
+        runs_ = [p[1 + i] for p in pairs]
+        abl = ablation_name(runs_[0], layer)
+        if abl is None:
+            continue
+        ablation[arch] = {"ablation": abl}
+        for name in ("primary", "quartets"):
+            g = METRICS[name][0]
+            costs = {mode: [g(d, mode, "full") - g(d, mode, abl) for d in runs_] for mode in MODES}
+            ablation[arch][name] = {
+                "hidden_cost": interval(costs["hidden"]),
+                "explicit_cost": interval(costs["explicit"]),
+                "hidden_minus_explicit_cost": interval(
+                    [a - c for a, c in zip(costs["hidden"], costs["explicit"], strict=True)]
+                ),
+            }
+
+    first = pairs[0][1]
+    return {
         "base": base,
         "hybrid": hybrid,
         "threshold": threshold,
-        "seeds": used,
+        "seeds": [s for s, _, _ in pairs],
         "missing_seeds": missing,
         "per_seed": per_seed,
-        "primary": interval([r["delta"] for r in per_seed], threshold),
-        "levels": {
-            f"{arch}_{mode}": interval([quartet(d, PRIMARY, mode) for d in side(pairs, i)])
-            for i, arch in enumerate((base, hybrid))
-            for mode in ("hidden", "explicit")
-        },
-        "hybrid_minus_base": {
-            mode: interval([quartet(h, PRIMARY, mode) - quartet(b, PRIMARY, mode) for _, b, h in pairs])
-            for mode in ("hidden", "explicit")
-        },
-        "secondary": {
-            m: interval([did(b, h, lambda d, mode, m=m: quartet(d, m, mode)) for _, b, h in pairs], threshold)
-            for m in SECONDARY
-        },
-        "fourop_matched": {
-            "did": interval([did(b, h, fourop) for _, b, h in pairs]),
-            **{
-                f"{arch}_{mode}": interval([fourop(d, mode) for d in side(pairs, i)])
-                for i, arch in enumerate((base, hybrid))
-                for mode in ("hidden", "explicit")
-            },
-        },
+        "primary": metrics["primary"]["did"],
+        "metrics": metrics,
+        "ablation": ablation,
+        "controls": first["controls"],
+        "interpreter_check": first["interpreter_check"],
     }
-
-    # Ablation: zero one layer's mixer output at inference. Cost = full - ablated.
-    abl = {}
-    for pos, arch in enumerate((base, hybrid)):
-        runs_ = side(pairs, pos)
-        name = ablation_name(runs_[0], layer)
-        if name is None:
-            continue
-        costs = {
-            mode: [quartet(d, PRIMARY, mode) - quartet(d, PRIMARY, mode, name) for d in runs_]
-            for mode in ("hidden", "explicit")
-        }
-        abl[arch] = {
-            "ablation": name,
-            "hidden_cost": interval(costs["hidden"]),
-            "explicit_cost": interval(costs["explicit"]),
-            "hidden_minus_explicit_cost": interval(
-                [hc - ec for hc, ec in zip(costs["hidden"], costs["explicit"], strict=True)]
-            ),
-        }
-    out["ablation"] = abl
-    out["controls"] = pairs[0][1]["controls"]
-    out["interpreter_check"] = pairs[0][1]["interpreter_check"]
-    return out
 
 
 def pct(x: float) -> str:
@@ -152,7 +166,7 @@ def pct(x: float) -> str:
 def fmt(iv: dict, signed: bool = True) -> str:
     if signed:
         return f"{pct(iv['mean'])} pp [{pct(iv['lo'])}, {pct(iv['hi'])}]"
-    return f"{100 * iv['mean']:.2f}% [{100 * iv['lo']:.2f}, {100 * iv['hi']:.2f}]"
+    return f"{100 * iv['mean']:.1f}% [{100 * iv['lo']:.1f}, {100 * iv['hi']:.1f}]"
 
 
 def markdown(r: dict) -> str:
@@ -165,8 +179,10 @@ def markdown(r: dict) -> str:
         "",
         "## Primary",
         "",
-        f"(hybrid - pure GDN) on hidden minus (hybrid - pure GDN) on explicit, same-answer pair accuracy: "
-        f"**{fmt(p)}**, threshold +{100 * r['threshold']:.0f} pp: **{p['decision']}**.",
+        f"{r['metrics']['primary']['description']}.",
+        "",
+        f"(hybrid - pure GDN) on hidden minus (hybrid - pure GDN) on explicit: **{fmt(p)}**; "
+        f"threshold +{100 * r['threshold']:.0f} pp: **{p['decision']}**.",
         "",
         f"| seed | {b} hidden | {b} explicit | {h} hidden | {h} explicit | delta (pp) |",
         "|---|---|---|---|---|---|",
@@ -176,35 +192,44 @@ def markdown(r: dict) -> str:
             f"| {row['seed']} | {row[f'{b}_hidden']:.4f} | {row[f'{b}_explicit']:.4f} | "
             f"{row[f'{h}_hidden']:.4f} | {row[f'{h}_explicit']:.4f} | {pct(row['delta'])} |"
         )
-    lines += ["", "## Levels (95% t-intervals over seeds)", "", "| model | condition | same-answer pair acc |"]
-    lines.append("|---|---|---|")
-    for key, iv in r["levels"].items():
-        arch, mode = key.rsplit("_", 1)
-        lines.append(f"| {arch} | {mode} | {fmt(iv, signed=False)} |")
-    lines += ["", "## Secondary", "", "| statistic | estimate |", "|---|---|"]
-    for mode, iv in r["hybrid_minus_base"].items():
-        lines.append(f"| hybrid - GDN, {mode} only | {fmt(iv)} |")
-    for m, iv in r["secondary"].items():
-        lines.append(f"| difference of differences, {m} | {fmt(iv)} ({iv['decision']} vs threshold) |")
-    lines.append(
-        f"| difference of differences, matched four-operation pairs (V6 S8 D1) | {fmt(r['fourop_matched']['did'])} |"
-    )
-    for arch, a in r["ablation"].items():
-        lines.append(f"| {arch}: cost of {a['ablation']} on hidden | {fmt(a['hidden_cost'])} |")
-        lines.append(f"| {arch}: cost of {a['ablation']} on explicit | {fmt(a['explicit_cost'])} |")
-        lines.append(f"| {arch}: hidden cost minus explicit cost | {fmt(a['hidden_minus_explicit_cost'])} |")
-    c = r["controls"]
     lines += [
         "",
-        "## Controls (same prompts)",
+        "## All metrics (95% t-intervals over seeds)",
         "",
-        f"Interpreter check: {r['interpreter_check']['prompts_checked']} prompts verified.",
+        f"| metric | {b} hidden | {b} explicit | {h} hidden | {h} explicit | difference of differences |",
+        "|---|---|---|---|---|---|",
+    ]
+    for m in r["metrics"].values():
+        lv = m["levels"]
+        lines.append(
+            f"| {m['description']} | {fmt(lv[f'{b}_hidden'], False)} | {fmt(lv[f'{b}_explicit'], False)} | "
+            f"{fmt(lv[f'{h}_hidden'], False)} | {fmt(lv[f'{h}_explicit'], False)} | {fmt(m['did'])} |"
+        )
+    lines += ["", "## Ablation (zero one mixer at inference; cost = full - ablated)", ""]
+    lines += [
+        "| model | ablation | metric | hidden cost | explicit cost | hidden - explicit |",
+        "|---|---|---|---|---|---|",
+    ]
+    for arch, a in r["ablation"].items():
+        for name in ("primary", "quartets"):
+            c = a[name]
+            lines.append(
+                f"| {arch} | {a['ablation']} | {name} | {fmt(c['hidden_cost'])} | {fmt(c['explicit_cost'])} | "
+                f"{fmt(c['hidden_minus_explicit_cost'])} |"
+            )
+    checked = sum(v["prompts_checked"] for v in r["interpreter_check"].values())
+    lines += [
         "",
-        "| reader | same-answer pair acc | quartet acc |",
+        "## Controls (readers that see only part of the demonstration, on the same prompts)",
+        "",
+        f"Independent interpreter: {checked} prompts verified.",
+        "",
+        "| prompt set | answer only | body only |",
         "|---|---|---|",
     ]
-    for name, m in c.items():
-        lines.append(f"| {name} | {m['same_answer_pair_acc']:.3f} | {m['quartet_acc']:.3f} |")
+    for name, c in r["controls"].items():
+        key = "same_answer_pair_acc" if name == "quartets" else "same_answer_group_acc"
+        lines.append(f"| {name} | {c['answer_only'][key]:.3f} | {c['body_only'][key]:.3f} |")
     return "\n".join(lines) + "\n"
 
 

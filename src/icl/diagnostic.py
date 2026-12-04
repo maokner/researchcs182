@@ -13,6 +13,7 @@ from dataclasses import dataclass
 import numpy as np
 import torch
 
+from icl import blocks as BL
 from icl import programs as P
 from icl import quartets as Q
 from icl.data import Batch
@@ -80,3 +81,11 @@ def summarize_quartets(c: dict[str, np.ndarray]) -> dict[str, dict[str, float]]:
 
 def summarize_fourop(c: dict[str, np.ndarray]) -> dict[str, dict[str, float]]:
     return {mode: {"paired_acc": float(v.mean()), "n_pairs": len(v)} for mode, v in c.items()}
+
+
+def score_blocks(model: torch.nn.Module, b: BL.Blocks, device: torch.device) -> dict[str, np.ndarray]:
+    return {"hidden": correct(model, b.hidden, device), "explicit": correct(model, b.explicit, device)}
+
+
+def summarize_blocks(c: dict[str, np.ndarray]) -> dict[str, dict[str, float]]:
+    return {mode: BL.block_metrics(v) for mode, v in c.items()}
