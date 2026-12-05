@@ -134,3 +134,12 @@ The KEEP/SET quartets stayed at ceiling on the pilot models (hidden 0.991-0.998)
    The only confirmatory numbers seen were the routine training-time evaluations in `train.log` (`val_acc`, `D1`, `direct`, secondary analysis 5) for seeds 10-13 up to step 7,000.
    The primary metric, threshold and decision rule were already fixed in draft v2 (commit `a7a82ff`) before any of these were seen.
    The choice between 8 and 16 pairs was made after they were seen, and the larger option was chosen.
+
+2. **Interim look at 12 of 16 pairs.**
+   At Matt's request, the primary analysis was run once on seeds 10-21 (12 pairs) at 2026-12-05 06:30 UTC, while seeds 22-25 were still training.
+   The sample size stays fixed at 16 pairs, and nothing in the protocol was changed after this look.
+   The interim result is reported next to the final one.
+3. **Correction to the controls statement.**
+   The protocol says the body-only reader scores "at most 0.06 on the three hard patterns".
+   On the evaluation sets it scores 0.014 (`X_add`), 0.076 (`X_diff`) and 0.027 (`add_X`): 0.039 on the composite primary, but above 0.06 on `X_diff` alone.
+   This statement describes the controls and does not affect any gate or the decision rule.
