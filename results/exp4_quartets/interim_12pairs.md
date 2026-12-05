@@ -1,4 +1,4 @@
-06:29:42
+# Experiment 4 interim results (12 of 16 pairs, 2026-12-05 06:30 UTC; not the final analysis)
 # Experiment 4 results
 
 Seeds: 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21 (12 matched pairs).
