@@ -191,10 +191,11 @@ def plot_placement(finals: dict, out: Path) -> None:
             label="command learned from examples" if mode == "learned" else "command stated directly (control)",
         )  # fmt: skip
     ax.set_xticks(range(len(archs)), [labels[a] for a in archs])
+    ax.set_xlim(-0.5, len(archs) - 0.5)  # keep the two dodged markers together at each tick
     ax.set_xlabel("position of the single attention layer", color=TEXT)
     ax.set_ylabel("paired accuracy\n(mean over conditions, D ≥ 1)", color=TEXT)
     ax.set_title("Does attention placement matter?", color=TEXT, fontsize=12)
-    ax.legend(loc="lower right", frameon=False, fontsize=9)
+    ax.legend(loc="best", frameon=False, fontsize=9)
     fig.tight_layout()
     fig.savefig(out, dpi=160, facecolor="white")
     plt.close(fig)
@@ -217,6 +218,7 @@ def plot_gaps(finals: dict, out: Path) -> None:
             label="command learned from examples" if mode == "learned" else "command stated directly (control)",
         )  # fmt: skip
     ax.set_xticks(range(len(archs)), [style(a)[2] for a in archs])
+    ax.set_xlim(-0.5, len(archs) - 0.5)  # keep the two dodged markers together at each tick
     ax.set_ylabel("hybrid − pure GDN\n(paired accuracy, same seed)", color=TEXT)
     ax.set_title("Does one attention layer help?", color=TEXT, fontsize=12)
     ax.legend(loc="best", frameon=False, fontsize=9)
