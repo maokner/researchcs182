@@ -2,7 +2,9 @@
 advantage on executing the same programs with the command written explicitly?
 
 Reads ``diagnostic.json`` (from ``scripts/diagnose.py``) in ``<runs>/<HYBRID>_s<seed>`` and ``<runs>/<BASE>_s<seed>``
-for every seed that has both, and writes ``results.json`` and ``results.md`` to ``--out``.
+for every seed that has both, and writes ``results.json`` and ``results.md`` to ``--out``, plus two figures:
+``primary_by_seed.png`` (the primary statistic per seed against the threshold) and ``primary_curves.png`` (the
+primary metric at every saved checkpoint, from ``diagnostic_curve.json``, with and without the ablated mixer).
 
 For every metric and seed s (same training data for both models):
     delta_s = (hybrid_hidden - base_hidden) - (hybrid_explicit - base_explicit)
@@ -24,7 +26,10 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 
+import numpy as np
+
 from icl.blocks import HARD_PATTERNS, PATTERNS
+from icl.plotting import MUTED, TEXT, plt, setup_axes, style
 from icl.stats import mean_ci
 
 MODES = ("hidden", "explicit")
@@ -233,6 +238,123 @@ def markdown(r: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def plot_by_seed(r: dict, out: Path) -> None:
+    """Each seed's difference of differences on the primary metric, with the mean, its interval and the threshold."""
+    rows = sorted(r["per_seed"], key=lambda row: row["delta"])
+    p = r["primary"]
+    fig, ax = plt.subplots(figsize=(7, 0.32 * len(rows) + 1.8))
+    setup_axes(ax)
+    ax.grid(False, axis="y")
+    ax.axvline(0, color=MUTED, linewidth=1)
+    ax.axvline(100 * r["threshold"], color=TEXT, linewidth=1, linestyle=(0, (4, 3)))
+    ax.text(
+        100 * r["threshold"],
+        len(rows) + 0.6,
+        f" threshold +{100 * r['threshold']:.0f} pp",
+        color=TEXT,
+        fontsize=8,
+        va="bottom",
+    )
+    color = style(r["hybrid"])[0]
+    ax.scatter(
+        [100 * row["delta"] for row in rows],
+        range(len(rows)),
+        s=36,
+        color=color,
+        zorder=3,
+        edgecolors="white",
+        linewidths=1.5,
+    )
+    y = -1.4
+    ax.errorbar(
+        100 * p["mean"],
+        y,
+        xerr=[[100 * (p["mean"] - p["lo"])], [100 * (p["hi"] - p["mean"])]],
+        fmt="D",
+        color=TEXT,
+        markersize=7,
+        capsize=4,
+        linewidth=2,
+    )
+    ax.annotate(
+        f"mean {100 * p['mean']:+.1f} pp [{100 * p['lo']:+.1f}, {100 * p['hi']:+.1f}]: {p['decision']}",
+        (100 * p["mean"], y),
+        xytext=(0, -12),
+        textcoords="offset points",
+        ha="center",
+        va="top",
+        color=TEXT,
+        fontsize=8,
+        bbox={"facecolor": "white", "edgecolor": "none", "pad": 1},
+    )
+    ax.set_yticks([*range(len(rows)), y], [f"seed {row['seed']}" for row in rows] + ["mean, 95% CI"], fontsize=8)
+    ax.set_ylim(y - 1.6, len(rows) + 1.2)
+    ax.set_xlabel(f"({r['hybrid']} − {r['base']}) hidden − ({r['hybrid']} − {r['base']}) explicit  [pp]", color=TEXT)
+    ax.set_title(
+        "Hybrid advantage on hidden-command inference beyond explicit execution\n"
+        "(answer-matched blocks, hard patterns, same-answer group accuracy)",
+        color=TEXT,
+        fontsize=10,
+    )
+    fig.tight_layout()
+    fig.savefig(out, dpi=160, facecolor="white")
+    plt.close(fig)
+
+
+def curve_metric(row: dict, ablation: str) -> dict[str, float]:
+    blocks = row[ablation]
+    return {mode: float(np.mean([blocks[k][mode]["same_answer_group_acc"] for k in HARD_PATTERNS])) for mode in MODES}
+
+
+def plot_curves(runs: Path, seeds: list[int], base: str, hybrid: str, layer: int, out: Path) -> bool:
+    """Primary metric at every checkpoint (mean over seeds, 95% band): full models, and with layer ``layer`` zeroed."""
+    curves: dict[str, list[list[dict]]] = {base: [], hybrid: []}
+    for arch in curves:
+        for s in seeds:
+            path = runs / f"{arch}_s{s}" / "diagnostic_curve.json"
+            if path.exists():
+                curves[arch].append(json.loads(path.read_text()))
+    if not all(curves.values()):
+        return False
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4), sharey=True)
+    titles = (
+        "full model",
+        f"layer-{layer} mixer zeroed at inference\n({hybrid}: attention; {base}: GDN at the same depth)",
+    )
+    for ax, title, ablated in zip(axes, titles, (False, True), strict=True):
+        setup_axes(ax)
+        for arch in (base, hybrid):
+            color, _, name = style(arch)
+            runs_ = curves[arch]
+            abl = next(k for k in runs_[0][0] if k.startswith(f"zero_L{layer}_")) if ablated else "full"
+            steps = [row["step"] for row in runs_[0]]
+            for mode, dash in (("hidden", "-"), ("explicit", (0, (4, 2)))):
+                vals = np.array([[curve_metric(row, abl)[mode] for row in run] for run in runs_])
+                ci = [mean_ci(list(vals[:, j])) for j in range(len(steps))]
+                mean = np.array([m for m, _ in ci])
+                half = np.array([h for _, h in ci])
+                ax.plot(steps, mean, color=color, linewidth=2, linestyle=dash, label=f"{name}, {mode}")
+                ax.fill_between(
+                    steps, np.clip(mean - half, 0, 1), np.clip(mean + half, 0, 1), color=color, alpha=0.15, linewidth=0
+                )
+        ax.set_title(title, color=TEXT, fontsize=10)
+        ax.set_xlabel("training step", color=TEXT)
+        ax.set_ylim(0, 1.02)
+    axes[0].set_ylabel("same-answer group accuracy\n(mean of hard patterns)", color=TEXT)
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncol=4, frameon=False, fontsize=9)
+    n = min(len(v) for v in curves.values())
+    fig.suptitle(
+        f"Hard-pattern blocks during training ({n} seeds per architecture; 250 blocks per pattern per checkpoint)",
+        color=TEXT,
+        fontsize=11,
+    )
+    fig.tight_layout(rect=(0, 0.08, 1, 1))
+    fig.savefig(out, dpi=160, facecolor="white")
+    plt.close(fig)
+    return True
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("runs", type=Path)
@@ -247,6 +369,8 @@ def main() -> None:
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / "results.json").write_text(json.dumps(r, indent=2))
     (args.out / "results.md").write_text(markdown(r))
+    plot_by_seed(r, args.out / "primary_by_seed.png")
+    plot_curves(args.runs, r["seeds"], args.base, args.hybrid, args.ablate_layer, args.out / "primary_curves.png")
     print(markdown(r))
 
 
