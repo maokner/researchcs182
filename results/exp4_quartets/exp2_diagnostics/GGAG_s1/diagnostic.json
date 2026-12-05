@@ -1,0 +1,210 @@
+{
+  "layers": "GGAG",
+  "seed": 1,
+  "n_quartets": 4000,
+  "n_fourop_pairs": 4000,
+  "interpreter_check": {
+    "quartets_checked": 4000,
+    "prompts_checked": 16000
+  },
+  "controls": {
+    "answer_only": {
+      "same_answer_pair_acc": 0.0,
+      "quartet_acc": 0.0,
+      "same_body_pair_acc": 0.0,
+      "item_acc": 0.5,
+      "keep_acc": 0.0,
+      "set_acc": 1.0,
+      "n_quartets": 4000
+    },
+    "body_only": {
+      "same_answer_pair_acc": 0.5,
+      "quartet_acc": 0.0,
+      "same_body_pair_acc": 0.0,
+      "item_acc": 0.5,
+      "keep_acc": 0.5,
+      "set_acc": 0.5,
+      "n_quartets": 4000
+    },
+    "always_keep": {
+      "same_answer_pair_acc": 0.0,
+      "quartet_acc": 0.0,
+      "same_body_pair_acc": 0.0,
+      "item_acc": 0.5,
+      "keep_acc": 1.0,
+      "set_acc": 0.0,
+      "n_quartets": 4000
+    },
+    "oracle": {
+      "same_answer_pair_acc": 1.0,
+      "quartet_acc": 1.0,
+      "same_body_pair_acc": 1.0,
+      "item_acc": 1.0,
+      "keep_acc": 1.0,
+      "set_acc": 1.0,
+      "n_quartets": 4000
+    }
+  },
+  "metrics": {
+    "full": {
+      "quartets": {
+        "hidden": {
+          "same_answer_pair_acc": 0.99175,
+          "quartet_acc": 0.9885,
+          "same_body_pair_acc": 0.99175,
+          "item_acc": 0.995375,
+          "keep_acc": 0.993875,
+          "set_acc": 0.996875,
+          "n_quartets": 4000
+        },
+        "explicit": {
+          "same_answer_pair_acc": 0.999625,
+          "quartet_acc": 0.9995,
+          "same_body_pair_acc": 0.999625,
+          "item_acc": 0.9998125,
+          "keep_acc": 0.999625,
+          "set_acc": 1.0,
+          "n_quartets": 4000
+        }
+      },
+      "fourop_V6_S8_D1": {
+        "hidden": {
+          "paired_acc": 0.941,
+          "n_pairs": 4000
+        },
+        "explicit": {
+          "paired_acc": 0.98925,
+          "n_pairs": 4000
+        }
+      }
+    },
+    "zero_L0_G": {
+      "quartets": {
+        "hidden": {
+          "same_answer_pair_acc": 0.00025,
+          "quartet_acc": 0.0,
+          "same_body_pair_acc": 0.003,
+          "item_acc": 0.0819375,
+          "keep_acc": 0.040875,
+          "set_acc": 0.123,
+          "n_quartets": 4000
+        },
+        "explicit": {
+          "same_answer_pair_acc": 0.0025,
+          "quartet_acc": 0.0005,
+          "same_body_pair_acc": 0.004875,
+          "item_acc": 0.08225,
+          "keep_acc": 0.04,
+          "set_acc": 0.1245,
+          "n_quartets": 4000
+        }
+      },
+      "fourop_V6_S8_D1": {
+        "hidden": {
+          "paired_acc": 0.002,
+          "n_pairs": 4000
+        },
+        "explicit": {
+          "paired_acc": 0.0055,
+          "n_pairs": 4000
+        }
+      }
+    },
+    "zero_L1_G": {
+      "quartets": {
+        "hidden": {
+          "same_answer_pair_acc": 0.002,
+          "quartet_acc": 0.0,
+          "same_body_pair_acc": 0.00375,
+          "item_acc": 0.422375,
+          "keep_acc": 0.505875,
+          "set_acc": 0.338875,
+          "n_quartets": 4000
+        },
+        "explicit": {
+          "same_answer_pair_acc": 0.938375,
+          "quartet_acc": 0.93725,
+          "same_body_pair_acc": 0.938375,
+          "item_acc": 0.964625,
+          "keep_acc": 0.950125,
+          "set_acc": 0.979125,
+          "n_quartets": 4000
+        }
+      },
+      "fourop_V6_S8_D1": {
+        "hidden": {
+          "paired_acc": 0.003,
+          "n_pairs": 4000
+        },
+        "explicit": {
+          "paired_acc": 0.6325,
+          "n_pairs": 4000
+        }
+      }
+    },
+    "zero_L2_A": {
+      "quartets": {
+        "hidden": {
+          "same_answer_pair_acc": 0.932125,
+          "quartet_acc": 0.91575,
+          "same_body_pair_acc": 0.9325,
+          "item_acc": 0.9625625,
+          "keep_acc": 0.975625,
+          "set_acc": 0.9495,
+          "n_quartets": 4000
+        },
+        "explicit": {
+          "same_answer_pair_acc": 0.997,
+          "quartet_acc": 0.99675,
+          "same_body_pair_acc": 0.997,
+          "item_acc": 0.9985,
+          "keep_acc": 0.999,
+          "set_acc": 0.998,
+          "n_quartets": 4000
+        }
+      },
+      "fourop_V6_S8_D1": {
+        "hidden": {
+          "paired_acc": 0.89425,
+          "n_pairs": 4000
+        },
+        "explicit": {
+          "paired_acc": 0.98675,
+          "n_pairs": 4000
+        }
+      }
+    },
+    "zero_L3_G": {
+      "quartets": {
+        "hidden": {
+          "same_answer_pair_acc": 0.626625,
+          "quartet_acc": 0.58625,
+          "same_body_pair_acc": 0.625875,
+          "item_acc": 0.77325,
+          "keep_acc": 0.731125,
+          "set_acc": 0.815375,
+          "n_quartets": 4000
+        },
+        "explicit": {
+          "same_answer_pair_acc": 0.971625,
+          "quartet_acc": 0.9705,
+          "same_body_pair_acc": 0.971625,
+          "item_acc": 0.985375,
+          "keep_acc": 0.9855,
+          "set_acc": 0.98525,
+          "n_quartets": 4000
+        }
+      },
+      "fourop_V6_S8_D1": {
+        "hidden": {
+          "paired_acc": 0.704,
+          "n_pairs": 4000
+        },
+        "explicit": {
+          "paired_acc": 0.89625,
+          "n_pairs": 4000
+        }
+      }
+    }
+  }
+}

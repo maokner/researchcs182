@@ -1,0 +1,6 @@
+22:05:03 pilot training done; diagnosing
+GAGG_s90: quartets 0.991 | X 0.975/0.976 | X_add 0.531/0.975 | X_diff 0.373/0.975 | add_X 0.824/0.979 (209s)
+GAGG_s91: quartets 0.995 | X 0.976/0.984 | X_add 0.540/0.983 | X_diff 0.245/0.979 | add_X 0.813/0.979 (150s)
+GGGG_s90: quartets 0.993 | X 0.977/0.976 | X_add 0.399/0.975 | X_diff 0.178/0.976 | add_X 0.735/0.975 (163s)
+GGGG_s91: quartets 0.998 | X 0.989/0.990 | X_add 0.319/0.988 | X_diff 0.188/0.988 | add_X 0.807/0.986 (167s)
+22:16:35 pilot diagnosis done

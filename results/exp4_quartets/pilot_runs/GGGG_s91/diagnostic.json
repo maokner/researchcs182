@@ -1,0 +1,564 @@
+{
+  "layers": "GGGG",
+  "seed": 91,
+  "n_quartets": 4000,
+  "n_fourop_pairs": 4000,
+  "n_blocks_per_pattern": 1500,
+  "patterns": {
+    "X": [
+      "cmd"
+    ],
+    "X_add": [
+      "cmd",
+      "add"
+    ],
+    "X_diff": [
+      "cmd",
+      "diff"
+    ],
+    "add_X": [
+      "add",
+      "cmd"
+    ]
+  },
+  "interpreter_check": {
+    "quartets": {
+      "quartets_checked": 4000,
+      "prompts_checked": 16000
+    },
+    "blocks_X": {
+      "blocks_checked": 1500,
+      "prompts_checked": 24000
+    },
+    "blocks_X_add": {
+      "blocks_checked": 1500,
+      "prompts_checked": 24000
+    },
+    "blocks_X_diff": {
+      "blocks_checked": 1500,
+      "prompts_checked": 24000
+    },
+    "blocks_add_X": {
+      "blocks_checked": 1500,
+      "prompts_checked": 24000
+    }
+  },
+  "controls": {
+    "quartets": {
+      "answer_only": {
+        "same_answer_pair_acc": 0.0,
+        "quartet_acc": 0.0,
+        "same_body_pair_acc": 0.0,
+        "item_acc": 0.5,
+        "keep_acc": 0.0,
+        "set_acc": 1.0,
+        "n_quartets": 4000
+      },
+      "body_only": {
+        "same_answer_pair_acc": 0.5,
+        "quartet_acc": 0.0,
+        "same_body_pair_acc": 0.0,
+        "item_acc": 0.5,
+        "keep_acc": 0.5,
+        "set_acc": 0.5,
+        "n_quartets": 4000
+      },
+      "always_keep": {
+        "same_answer_pair_acc": 0.0,
+        "quartet_acc": 0.0,
+        "same_body_pair_acc": 0.0,
+        "item_acc": 0.5,
+        "keep_acc": 1.0,
+        "set_acc": 0.0,
+        "n_quartets": 4000
+      },
+      "oracle": {
+        "same_answer_pair_acc": 1.0,
+        "quartet_acc": 1.0,
+        "same_body_pair_acc": 1.0,
+        "item_acc": 1.0,
+        "keep_acc": 1.0,
+        "set_acc": 1.0,
+        "n_quartets": 4000
+      }
+    },
+    "blocks_X": {
+      "answer_only": {
+        "same_answer_group_acc": 0.0,
+        "block_acc": 0.0,
+        "same_body_group_acc": 0.0,
+        "diagonal_item_acc": 0.25,
+        "item_acc": 0.3888333333333333,
+        "keep_acc": 0.2025,
+        "set_acc": 0.246,
+        "add_acc": 0.7355,
+        "diff_acc": 0.37133333333333335,
+        "n_blocks": 1500
+      },
+      "body_only": {
+        "same_answer_group_acc": 0.013333333333333334,
+        "block_acc": 0.0,
+        "same_body_group_acc": 0.0,
+        "diagonal_item_acc": 0.4523333333333333,
+        "item_acc": 0.25,
+        "keep_acc": 0.3275,
+        "set_acc": 0.3335,
+        "add_acc": 0.249,
+        "diff_acc": 0.09,
+        "n_blocks": 1500
+      },
+      "always_keep": {
+        "same_answer_group_acc": 0.0,
+        "block_acc": 0.0,
+        "same_body_group_acc": 0.0,
+        "diagonal_item_acc": 0.25,
+        "item_acc": 0.25,
+        "keep_acc": 1.0,
+        "set_acc": 0.0,
+        "add_acc": 0.0,
+        "diff_acc": 0.0,
+        "n_blocks": 1500
+      },
+      "oracle": {
+        "same_answer_group_acc": 1.0,
+        "block_acc": 1.0,
+        "same_body_group_acc": 1.0,
+        "diagonal_item_acc": 1.0,
+        "item_acc": 1.0,
+        "keep_acc": 1.0,
+        "set_acc": 1.0,
+        "add_acc": 1.0,
+        "diff_acc": 1.0,
+        "n_blocks": 1500
+      }
+    },
+    "blocks_X_add": {
+      "answer_only": {
+        "same_answer_group_acc": 0.0,
+        "block_acc": 0.0,
+        "same_body_group_acc": 0.003,
+        "diagonal_item_acc": 0.25,
+        "item_acc": 0.3606666666666667,
+        "keep_acc": 0.374,
+        "set_acc": 0.26216666666666666,
+        "add_acc": 0.6566666666666666,
+        "diff_acc": 0.14983333333333335,
+        "n_blocks": 1500
+      },
+      "body_only": {
+        "same_answer_group_acc": 0.014,
+        "block_acc": 0.0,
+        "same_body_group_acc": 0.0,
+        "diagonal_item_acc": 0.36616666666666664,
+        "item_acc": 0.25,
+        "keep_acc": 0.3005,
+        "set_acc": 0.25483333333333336,
+        "add_acc": 0.273,
+        "diff_acc": 0.17166666666666666,
+        "n_blocks": 1500
+      },
+      "always_keep": {
+        "same_answer_group_acc": 0.0,
+        "block_acc": 0.0,
+        "same_body_group_acc": 0.0,
+        "diagonal_item_acc": 0.25,
+        "item_acc": 0.25,
+        "keep_acc": 1.0,
+        "set_acc": 0.0,
+        "add_acc": 0.0,
+        "diff_acc": 0.0,
+        "n_blocks": 1500
+      },
+      "oracle": {
+        "same_answer_group_acc": 1.0,
+        "block_acc": 1.0,
+        "same_body_group_acc": 1.0,
+        "diagonal_item_acc": 1.0,
+        "item_acc": 1.0,
+        "keep_acc": 1.0,
+        "set_acc": 1.0,
+        "add_acc": 1.0,
+        "diff_acc": 1.0,
+        "n_blocks": 1500
+      }
+    },
+    "blocks_X_diff": {
+      "answer_only": {
+        "same_answer_group_acc": 0.0,
+        "block_acc": 0.0,
+        "same_body_group_acc": 0.0031666666666666666,
+        "diagonal_item_acc": 0.25,
+        "item_acc": 0.25845833333333335,
+        "keep_acc": 0.14466666666666667,
+        "set_acc": 0.15783333333333333,
+        "add_acc": 0.36616666666666664,
+        "diff_acc": 0.36516666666666664,
+        "n_blocks": 1500
+      },
+      "body_only": {
+        "same_answer_group_acc": 0.076,
+        "block_acc": 0.0,
+        "same_body_group_acc": 0.0,
+        "diagonal_item_acc": 0.3368333333333333,
+        "item_acc": 0.25,
+        "keep_acc": 0.3606666666666667,
+        "set_acc": 0.25483333333333336,
+        "add_acc": 0.213,
+        "diff_acc": 0.1715,
+        "n_blocks": 1500
+      },
+      "always_keep": {
+        "same_answer_group_acc": 0.0,
+        "block_acc": 0.0,
+        "same_body_group_acc": 0.0,
+        "diagonal_item_acc": 0.25,
+        "item_acc": 0.25,
+        "keep_acc": 1.0,
+        "set_acc": 0.0,
+        "add_acc": 0.0,
+        "diff_acc": 0.0,
+        "n_blocks": 1500
+      },
+      "oracle": {
+        "same_answer_group_acc": 1.0,
+        "block_acc": 1.0,
+        "same_body_group_acc": 1.0,
+        "diagonal_item_acc": 1.0,
+        "item_acc": 1.0,
+        "keep_acc": 1.0,
+        "set_acc": 1.0,
+        "add_acc": 1.0,
+        "diff_acc": 1.0,
+        "n_blocks": 1500
+      }
+    },
+    "blocks_add_X": {
+      "answer_only": {
+        "same_answer_group_acc": 0.0,
+        "block_acc": 0.0,
+        "same_body_group_acc": 0.022833333333333334,
+        "diagonal_item_acc": 0.25,
+        "item_acc": 0.4415,
+        "keep_acc": 0.37216666666666665,
+        "set_acc": 0.5635,
+        "add_acc": 0.7031666666666667,
+        "diff_acc": 0.12716666666666668,
+        "n_blocks": 1500
+      },
+      "body_only": {
+        "same_answer_group_acc": 0.02666666666666667,
+        "block_acc": 0.0,
+        "same_body_group_acc": 0.0,
+        "diagonal_item_acc": 0.4721666666666667,
+        "item_acc": 0.25,
+        "keep_acc": 0.25616666666666665,
+        "set_acc": 0.28883333333333333,
+        "add_acc": 0.25283333333333335,
+        "diff_acc": 0.20216666666666666,
+        "n_blocks": 1500
+      },
+      "always_keep": {
+        "same_answer_group_acc": 0.0,
+        "block_acc": 0.0,
+        "same_body_group_acc": 0.0,
+        "diagonal_item_acc": 0.25,
+        "item_acc": 0.25,
+        "keep_acc": 1.0,
+        "set_acc": 0.0,
+        "add_acc": 0.0,
+        "diff_acc": 0.0,
+        "n_blocks": 1500
+      },
+      "oracle": {
+        "same_answer_group_acc": 1.0,
+        "block_acc": 1.0,
+        "same_body_group_acc": 1.0,
+        "diagonal_item_acc": 1.0,
+        "item_acc": 1.0,
+        "keep_acc": 1.0,
+        "set_acc": 1.0,
+        "add_acc": 1.0,
+        "diff_acc": 1.0,
+        "n_blocks": 1500
+      }
+    }
+  },
+  "metrics": {
+    "full": {
+      "quartets": {
+        "hidden": {
+          "same_answer_pair_acc": 0.99825,
+          "quartet_acc": 0.998,
+          "same_body_pair_acc": 0.99825,
+          "item_acc": 0.999125,
+          "keep_acc": 0.9985,
+          "set_acc": 0.99975,
+          "n_quartets": 4000
+        },
+        "explicit": {
+          "same_answer_pair_acc": 0.999875,
+          "quartet_acc": 0.99975,
+          "same_body_pair_acc": 0.999875,
+          "item_acc": 0.9999375,
+          "keep_acc": 0.999875,
+          "set_acc": 1.0,
+          "n_quartets": 4000
+        }
+      },
+      "fourop_V6_S8_D1": {
+        "hidden": {
+          "paired_acc": 0.94375,
+          "n_pairs": 4000
+        },
+        "explicit": {
+          "paired_acc": 0.993,
+          "n_pairs": 4000
+        }
+      },
+      "blocks": {
+        "X": {
+          "hidden": {
+            "same_answer_group_acc": 0.9886666666666667,
+            "block_acc": 0.9833333333333333,
+            "same_body_group_acc": 0.9875,
+            "diagonal_item_acc": 0.9968333333333333,
+            "item_acc": 0.9967083333333333,
+            "keep_acc": 0.9993333333333333,
+            "set_acc": 0.9993333333333333,
+            "add_acc": 0.9965,
+            "diff_acc": 0.9916666666666667,
+            "n_blocks": 1500
+          },
+          "explicit": {
+            "same_answer_group_acc": 0.99,
+            "block_acc": 0.99,
+            "same_body_group_acc": 0.9901666666666666,
+            "diagonal_item_acc": 0.9971666666666666,
+            "item_acc": 0.9973333333333333,
+            "keep_acc": 0.9993333333333333,
+            "set_acc": 0.9996666666666667,
+            "add_acc": 0.9981666666666666,
+            "diff_acc": 0.9921666666666666,
+            "n_blocks": 1500
+          }
+        },
+        "X_add": {
+          "hidden": {
+            "same_answer_group_acc": 0.31866666666666665,
+            "block_acc": 0.022,
+            "same_body_group_acc": 0.3815,
+            "diagonal_item_acc": 0.764,
+            "item_acc": 0.7590833333333333,
+            "keep_acc": 0.8268333333333333,
+            "set_acc": 0.5928333333333333,
+            "add_acc": 0.9433333333333334,
+            "diff_acc": 0.6733333333333333,
+            "n_blocks": 1500
+          },
+          "explicit": {
+            "same_answer_group_acc": 0.988,
+            "block_acc": 0.9866666666666667,
+            "same_body_group_acc": 0.9883333333333333,
+            "diagonal_item_acc": 0.9963333333333333,
+            "item_acc": 0.9964166666666666,
+            "keep_acc": 0.9995,
+            "set_acc": 1.0,
+            "add_acc": 0.9961666666666666,
+            "diff_acc": 0.99,
+            "n_blocks": 1500
+          }
+        },
+        "X_diff": {
+          "hidden": {
+            "same_answer_group_acc": 0.188,
+            "block_acc": 0.0,
+            "same_body_group_acc": 0.18133333333333335,
+            "diagonal_item_acc": 0.6396666666666667,
+            "item_acc": 0.6024166666666667,
+            "keep_acc": 0.712,
+            "set_acc": 0.4811666666666667,
+            "add_acc": 0.6676666666666666,
+            "diff_acc": 0.5488333333333333,
+            "n_blocks": 1500
+          },
+          "explicit": {
+            "same_answer_group_acc": 0.988,
+            "block_acc": 0.9846666666666667,
+            "same_body_group_acc": 0.9885,
+            "diagonal_item_acc": 0.9965,
+            "item_acc": 0.9965833333333334,
+            "keep_acc": 1.0,
+            "set_acc": 0.9993333333333333,
+            "add_acc": 0.9936666666666667,
+            "diff_acc": 0.9933333333333333,
+            "n_blocks": 1500
+          }
+        },
+        "add_X": {
+          "hidden": {
+            "same_answer_group_acc": 0.8073333333333333,
+            "block_acc": 0.49066666666666664,
+            "same_body_group_acc": 0.8265,
+            "diagonal_item_acc": 0.9463333333333334,
+            "item_acc": 0.9464583333333333,
+            "keep_acc": 0.922,
+            "set_acc": 0.9965,
+            "add_acc": 0.971,
+            "diff_acc": 0.8963333333333333,
+            "n_blocks": 1500
+          },
+          "explicit": {
+            "same_answer_group_acc": 0.986,
+            "block_acc": 0.9846666666666667,
+            "same_body_group_acc": 0.9855,
+            "diagonal_item_acc": 0.996,
+            "item_acc": 0.9957916666666666,
+            "keep_acc": 0.9993333333333333,
+            "set_acc": 1.0,
+            "add_acc": 0.9938333333333333,
+            "diff_acc": 0.99,
+            "n_blocks": 1500
+          }
+        }
+      }
+    },
+    "zero_L1_G": {
+      "quartets": {
+        "hidden": {
+          "same_answer_pair_acc": 0.00325,
+          "quartet_acc": 0.00025,
+          "same_body_pair_acc": 0.003875,
+          "item_acc": 0.2955,
+          "keep_acc": 0.181125,
+          "set_acc": 0.409875,
+          "n_quartets": 4000
+        },
+        "explicit": {
+          "same_answer_pair_acc": 0.954625,
+          "quartet_acc": 0.954,
+          "same_body_pair_acc": 0.954625,
+          "item_acc": 0.9766875,
+          "keep_acc": 0.993875,
+          "set_acc": 0.9595,
+          "n_quartets": 4000
+        }
+      },
+      "fourop_V6_S8_D1": {
+        "hidden": {
+          "paired_acc": 0.00225,
+          "n_pairs": 4000
+        },
+        "explicit": {
+          "paired_acc": 0.8865,
+          "n_pairs": 4000
+        }
+      },
+      "blocks": {
+        "X": {
+          "hidden": {
+            "same_answer_group_acc": 0.0,
+            "block_acc": 0.0,
+            "same_body_group_acc": 0.0,
+            "diagonal_item_acc": 0.24383333333333335,
+            "item_acc": 0.24429166666666666,
+            "keep_acc": 0.1885,
+            "set_acc": 0.387,
+            "add_acc": 0.18966666666666668,
+            "diff_acc": 0.212,
+            "n_blocks": 1500
+          },
+          "explicit": {
+            "same_answer_group_acc": 0.808,
+            "block_acc": 0.8046666666666666,
+            "same_body_group_acc": 0.8095,
+            "diagonal_item_acc": 0.9383333333333334,
+            "item_acc": 0.9387083333333334,
+            "keep_acc": 0.9953333333333333,
+            "set_acc": 0.959,
+            "add_acc": 0.8981666666666667,
+            "diff_acc": 0.9023333333333333,
+            "n_blocks": 1500
+          }
+        },
+        "X_add": {
+          "hidden": {
+            "same_answer_group_acc": 0.0,
+            "block_acc": 0.0,
+            "same_body_group_acc": 0.0,
+            "diagonal_item_acc": 0.24333333333333335,
+            "item_acc": 0.24245833333333333,
+            "keep_acc": 0.184,
+            "set_acc": 0.388,
+            "add_acc": 0.17333333333333334,
+            "diff_acc": 0.2245,
+            "n_blocks": 1500
+          },
+          "explicit": {
+            "same_answer_group_acc": 0.8106666666666666,
+            "block_acc": 0.8033333333333333,
+            "same_body_group_acc": 0.811,
+            "diagonal_item_acc": 0.943,
+            "item_acc": 0.942625,
+            "keep_acc": 0.9966666666666667,
+            "set_acc": 0.9621666666666666,
+            "add_acc": 0.904,
+            "diff_acc": 0.9076666666666666,
+            "n_blocks": 1500
+          }
+        },
+        "X_diff": {
+          "hidden": {
+            "same_answer_group_acc": 0.0,
+            "block_acc": 0.0,
+            "same_body_group_acc": 0.0,
+            "diagonal_item_acc": 0.24383333333333335,
+            "item_acc": 0.24458333333333335,
+            "keep_acc": 0.19983333333333334,
+            "set_acc": 0.38533333333333336,
+            "add_acc": 0.182,
+            "diff_acc": 0.21116666666666667,
+            "n_blocks": 1500
+          },
+          "explicit": {
+            "same_answer_group_acc": 0.81,
+            "block_acc": 0.8046666666666666,
+            "same_body_group_acc": 0.809,
+            "diagonal_item_acc": 0.9406666666666667,
+            "item_acc": 0.9404166666666667,
+            "keep_acc": 0.9941666666666666,
+            "set_acc": 0.961,
+            "add_acc": 0.9028333333333334,
+            "diff_acc": 0.9036666666666666,
+            "n_blocks": 1500
+          }
+        },
+        "add_X": {
+          "hidden": {
+            "same_answer_group_acc": 0.0,
+            "block_acc": 0.0,
+            "same_body_group_acc": 0.0,
+            "diagonal_item_acc": 0.24533333333333332,
+            "item_acc": 0.24458333333333335,
+            "keep_acc": 0.18016666666666667,
+            "set_acc": 0.39766666666666667,
+            "add_acc": 0.17316666666666666,
+            "diff_acc": 0.22733333333333333,
+            "n_blocks": 1500
+          },
+          "explicit": {
+            "same_answer_group_acc": 0.804,
+            "block_acc": 0.8006666666666666,
+            "same_body_group_acc": 0.8056666666666666,
+            "diagonal_item_acc": 0.9378333333333333,
+            "item_acc": 0.938375,
+            "keep_acc": 0.9905,
+            "set_acc": 0.9576666666666667,
+            "add_acc": 0.8923333333333333,
+            "diff_acc": 0.913,
+            "n_blocks": 1500
+          }
+        }
+      }
+    }
+  }
+}
